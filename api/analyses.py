@@ -66,6 +66,7 @@ async def lifespan(app: FastAPI):
         coaching_scope=settings.coaching_scope,
         pose_storage_factory=lambda: create_storage(),
         coaching_enabled=settings.coaching_enabled,
+        coaching_auto_approve=settings.coaching_auto_approve,
     )
     app.state.jobs = jobs
     try:
