@@ -44,6 +44,9 @@ class Settings:
     mock: bool = os.getenv("SWING_MOCK", "") == "1"
     # 키 설정만으로 유료 생성하지 않는다. 명시적으로 1일 때만 자동 생성한다.
     coaching_enabled: bool = os.getenv("OPENAI_COACHING_ENABLED", "0") == "1"
+    # 1이면 생성된 LLM 코칭 후보를 사람 검토 없이 시스템이 자동 승인해 바로 노출한다.
+    # (검토 게이트 우회. 환각 문장이 그대로 나갈 수 있으니 주의.) 기본은 사람 검토 유지.
+    coaching_auto_approve: bool = os.getenv("OPENAI_COACHING_AUTO_APPROVE", "0") == "1"
     # 생성 비활성화 또는 키 미설정이면 규칙 기반 폴백을 쓴다.
     openai_api_key: str = field(default=os.getenv("OPENAI_API_KEY", ""), repr=False)
     # gpt-6-luna: 코칭 생성은 짧은 구조화 JSON 이라 소형·고속 모델로 충분하다.
