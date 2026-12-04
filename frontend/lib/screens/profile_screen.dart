@@ -5,20 +5,23 @@ import 'package:image_picker/image_picker.dart';
 import '../api/auth_api.dart';
 import '../data/session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/coaching_consent_card.dart';
 
 /// 프로필 화면.
 ///
 /// 스윙 목록의 우측 상단 아바타, 또는 하단 "프로필" 탭을 누르면 들어온다.
 /// 세션에 저장된 아이디로 /api/me 를 호출해 이메일(과 추후 닉네임)을 보여준다.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.authApi});
+
+  final AuthApi? authApi;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _authApi = AuthApi();
+  late final _authApi = widget.authApi ?? AuthApi();
   final _picker = ImagePicker();
 
   MyInfo? _info;
@@ -33,7 +36,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
-    _authApi.dispose();
+    if (widget.authApi == null) _authApi.dispose();
     super.dispose();
   }
 
@@ -71,6 +74,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 children: [
                   _profileHeader(),
+                  const SizedBox(height: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: CoachingConsentCard(api: _authApi),
+                  ),
                   const SizedBox(height: 24),
                   const Divider(height: 1),
                   _menuItem(

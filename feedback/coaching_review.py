@@ -186,6 +186,7 @@ def public_coaching(report: dict, envelope: Any, *, context: dict,
         # Never expose provider details or infer an actual failure from old metadata.
         if not isinstance(reason, str) or reason not in (
             "generation_disabled", "not_configured", "not_generated", "generation_failed",
+            "consent_required",
         ):
             reason = "not_generated"
         return None, _status(state, reason)

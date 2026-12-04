@@ -6,7 +6,9 @@ import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  const SignupScreen({super.key, this.authApi});
+
+  final AuthApi? authApi;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -21,12 +23,13 @@ class _SignupScreenState extends State<SignupScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _passwordConfirmController = TextEditingController();
-  final _authApi = AuthApi();
+  late final _authApi = widget.authApi ?? AuthApi();
 
   _EmailStatus _emailStatus = _EmailStatus.none;
   bool _passwordMismatch = false;
   bool _checkingEmail = false;
   bool _submitting = false;
+  bool _llmCoachingConsent = false;
 
   // 가입 실패/오류 안내. null 이면 표시 안 함.
   String? _errorMessage;
@@ -38,7 +41,7 @@ class _SignupScreenState extends State<SignupScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _passwordConfirmController.dispose();
-    _authApi.dispose();
+    if (widget.authApi == null) _authApi.dispose();
     super.dispose();
   }
 
@@ -72,6 +75,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _onSignupPressed() async {
+    if (_submitting) return;
     final id = _idController.text.trim();
     final nickname = _nicknameController.text.trim();
     final email = _emailController.text.trim();
@@ -98,6 +102,7 @@ class _SignupScreenState extends State<SignupScreen> {
         password: password,
         email: email,
         nickname: nickname,
+        llmCoachingConsent: _llmCoachingConsent,
       );
       if (!mounted) return;
 
@@ -246,7 +251,55 @@ class _SignupScreenState extends State<SignupScreen> {
                   style: const TextStyle(color: AppColors.error, fontSize: 13),
                 ),
               ],
-              const SizedBox(height: 40),
+              const SizedBox(height: 24),
+              Material(
+                color: const Color(0xFFF7F7F7),
+                borderRadius: BorderRadius.circular(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CheckboxListTile(
+                      key: const Key('signup-coaching-consent'),
+                      value: _llmCoachingConsent,
+                      onChanged: _submitting
+                          ? null
+                          : (value) => setState(
+                              () => _llmCoachingConsent = value == true,
+                            ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: const Text(
+                        '[선택] GPT 코칭 이용 및 분석 정보 전송 동의',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        '동의하지 않아도 가입과 기본 피드백을 이용할 수 있어요.',
+                        style: TextStyle(fontSize: 12, height: 1.5),
+                      ),
+                    ),
+                    const ExpansionTile(
+                      key: Key('signup-coaching-consent-details'),
+                      title: Text('전송 정보 확인', style: TextStyle(fontSize: 12)),
+                      childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      children: [
+                        Text(
+                          '스윙 점수와 관절·구간 측정값, 측정 신뢰도 등 분석 요약을 OpenAI에 보내 코칭 문장을 생성해요.\n\n'
+                          '원본 영상과 가입 정보(아이디·이메일·닉네임·비밀번호)는 코칭 요청에 포함하지 않아요.\n\n'
+                          '동의해도 GPT 코칭이 바로 제공되는 것은 아니에요. 생성 기능이 제공되고 검토가 완료된 경우에만 표시하며, 그 외에는 기본 피드백을 보여드려요.',
+                          style: TextStyle(fontSize: 12, height: 1.6),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
               PrimaryButton(
                 label: _submitting ? '가입 중...' : '회원가입',
                 onPressed: _submitting ? null : _onSignupPressed,

@@ -3,6 +3,10 @@
     "review": {"status": "generation_failed", "source": "rules", "display_allowed": false, "reason": "generation_disabled"},
     "notice": "현재는 분석 결과를 바탕으로 기본 피드백을 제공해요."
   },
+  "consent_required": {
+    "review": {"status": "generation_failed", "source": "rules", "display_allowed": false, "reason": "consent_required"},
+    "notice": "GPT 코칭 이용 동의가 확인되지 않아 기본 피드백을 제공해요."
+  },
   "unconfigured": {
     "review": {"status": "generation_failed", "source": "rules", "display_allowed": false, "reason": "not_configured"},
     "notice": "현재는 기본 피드백을 제공하고 있어요."

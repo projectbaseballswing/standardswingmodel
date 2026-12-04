@@ -49,9 +49,56 @@ class RegisterResult {
   final bool nicknameAvailable; // false = 닉네임 중복
 }
 
+/// Server-owned consent metadata. This is not GPT generation/approval status.
+class CoachingConsent {
+  const CoachingConsent({
+    required this.consent,
+    required this.state,
+    required this.currentVersion,
+    this.consentedAt,
+    this.consentVersion,
+  });
+
+  factory CoachingConsent.fromJson(Map<String, dynamic> json) {
+    final consent = json['consent'];
+    final state = json['state'];
+    final current = json['current_version'];
+    final version = json['consent_version'];
+    final rawTime = json['consented_at'];
+    final time = rawTime is String ? DateTime.tryParse(rawTime) : null;
+    if (consent is! bool ||
+        !const {'granted', 'not_granted', 'renewal_required'}.contains(state) ||
+        current is! String ||
+        current.isEmpty ||
+        (version != null && version is! String) ||
+        (rawTime != null && time == null) ||
+        (consent != (state == 'granted')) ||
+        (consent && (time == null || version != current))) {
+      throw ApiException('동의 상태 응답을 확인할 수 없습니다. 다시 조회해주세요.');
+    }
+    return CoachingConsent(
+      consent: consent,
+      state: state as String,
+      currentVersion: current,
+      consentVersion: version as String?,
+      consentedAt: time,
+    );
+  }
+
+  final bool consent;
+  final String state, currentVersion;
+  final String? consentVersion;
+  final DateTime? consentedAt;
+  bool get canWithdraw => state == 'granted' || state == 'renewal_required';
+  bool get noticeMatches => currentVersion == AuthApi.coachingConsentVersion;
+}
+
 /// 회원/로그인 관련 API 모음.
 class AuthApi {
   AuthApi({http.Client? client}) : _client = client ?? http.Client();
+
+  /// Must match the notice accepted by /api/register. A stale notice is rejected.
+  static const coachingConsentVersion = '2026-12-03-v1';
 
   final http.Client _client;
 
@@ -77,12 +124,16 @@ class AuthApi {
     required String password,
     required String email,
     required String nickname,
+    bool llmCoachingConsent = false,
   }) async {
     final res = await _post('/api/register', {
       'id': id,
       'password': password,
       'email': email,
       'nickname': nickname,
+      'llm_coaching_consent': llmCoachingConsent,
+      if (llmCoachingConsent)
+        'llm_coaching_consent_version': coachingConsentVersion,
     });
     final body = _decode(res);
     return RegisterResult(
@@ -140,6 +191,39 @@ class AuthApi {
       email: body['email'] as String,
       nickname: body['nickname'] as String?,
     );
+  }
+
+  Future<CoachingConsent> fetchCoachingConsent() async =>
+      CoachingConsent.fromJson(_decode(await _consentRequest()));
+
+  Future<CoachingConsent> updateCoachingConsent({
+    required bool consent,
+  }) async => CoachingConsent.fromJson(
+    _decode(
+      await _consentRequest(
+        body: {
+          'consent': consent,
+          if (consent) 'notice_version': coachingConsentVersion,
+        },
+      ),
+    ),
+  );
+
+  Future<http.Response> _consentRequest({Map<String, dynamic>? body}) async {
+    final headers = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      ...Session.instance.authorizationHeaders,
+    };
+    try {
+      final uri = _uri('/api/me/coaching-consent');
+      return await (body == null
+              ? _client.get(uri, headers: headers)
+              : _client.put(uri, headers: headers, body: jsonEncode(body)))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw ApiException('동의 상태를 확인하지 못했습니다. 네트워크를 확인하고 다시 조회해주세요.');
+    }
   }
 
   Future<http.Response> _get(Uri uri) async {

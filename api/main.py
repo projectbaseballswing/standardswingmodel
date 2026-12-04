@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from api import login, me, register, swings, pose3d
+from api import login, me, register, swings, pose3d, coaching_consent_routes
 from api.analyses import lifespan
 from api.analyses import router as analyses_router
 from api.settings import settings
@@ -51,6 +51,7 @@ app.add_middleware(
 app.include_router(register.router)
 app.include_router(login.router)
 app.include_router(me.router)
+app.include_router(coaching_consent_routes.router)
 
 # 스윙 피드백 (/api/analyses, /api/health)
 app.include_router(analyses_router)

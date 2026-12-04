@@ -6,6 +6,7 @@ import '../models/swing_timeline.dart';
 import '../theme/app_theme.dart';
 import '../widgets/body_part_art.dart';
 import '../widgets/coaching_pending_note.dart';
+import '../widgets/coaching_status_note.dart';
 import '../widgets/swing_video.dart';
 
 /// 관절별 분석(상세 피드백) 화면.
@@ -143,6 +144,8 @@ class _JointAnalysisScreenState extends State<JointAnalysisScreen> {
                           text: '서버에서 관절별 코멘트를 준비하고 있어요…',
                         ),
                       ],
+                      const SizedBox(height: 8),
+                      CoachingStatusNote(feedback: _feedback),
                       const SizedBox(height: 14),
                       _SelectorCard(
                         parts: _parts,
@@ -662,13 +665,25 @@ class _ScoreCard extends StatelessWidget {
                 Icon(style.messageIcon, size: 16, color: style.color),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    part.summary,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: style.textOnSoft,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        part.summarySource,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.hint,
+                        ),
+                      ),
+                      Text(
+                        part.summary,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.5,
+                          color: style.textOnSoft,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

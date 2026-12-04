@@ -240,6 +240,7 @@ class PartAnalysis {
     required this.reliability,
     required this.features,
     required this.summary,
+    this.summarySource = '분석 결과 안내 · 기본 설명',
     required this.coachComment,
     required this.pointsTitle,
     this.pointsSource = '분석 결과 안내 · 기본 설명',
@@ -273,6 +274,7 @@ class PartAnalysis {
 
   /// 점수 박스 아래 색 상자 문구.
   final String summary;
+  final String summarySource;
 
   /// "AI 코치의 피드백" 본문.
   final String coachComment;
@@ -354,6 +356,7 @@ class Coaching {
   const Coaching({
     required this.overallSummary,
     required this.overallCoach,
+    this.isComparison = false,
     this.coachFeedback,
     this.parts = const {},
     this.joints = const {},
@@ -366,6 +369,10 @@ class Coaching {
 
   /// 종합 코칭 한마디 헤드라인 (AI 코치의 한마디 제목 아래 한 줄).
   final String overallCoach;
+
+  /// Separate coaching evidence from the score comparison displayed nearby.
+  final bool isComparison;
+  String get basisLabel => isComparison ? '이전 스윙과 비교한 코칭' : '기준 스윙과 비교한 코칭';
 
   /// AI 코치의 한마디 4단 상세(문제/원인/교정/추천훈련). 없으면 null(한 문장만 표시).
   final CoachFeedback? coachFeedback;
@@ -420,6 +427,8 @@ class CoachingReview {
     'blocked' => '코칭 검증 조건을 충족하지 못해 분석 근거 안내를 보여드려요.',
     'generation_failed' when reason == 'generation_disabled' =>
       '현재는 분석 결과를 바탕으로 기본 피드백을 제공해요.',
+    'generation_failed' when reason == 'consent_required' =>
+      'GPT 코칭 이용 동의가 확인되지 않아 기본 피드백을 제공해요.',
     'generation_failed' when reason == 'generation_failed' =>
       'AI 코칭을 불러오지 못해 기본 피드백을 제공해요.',
     _ => '현재는 기본 피드백을 제공하고 있어요.',
