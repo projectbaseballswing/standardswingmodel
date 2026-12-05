@@ -101,11 +101,12 @@ jobs:
       - name: Install existing API test dependencies on the temporary runner
         run: python -m pip install -r requirements-api.txt pandas scipy
       - name: Actual PostgreSQL migrations, API, row locks and RLS
-        run: >-
-          python -m pytest validation/consent_postgres
-          --confcutdir validation/consent_postgres -q -x -rA
-          --basetemp=.local/consent-postgres-ci/temp
-          --junitxml=.local/consent-postgres-ci/junit.xml
+        run: |
+          mkdir -p .local/consent-postgres-ci
+          python -m pytest validation/consent_postgres \
+            --confcutdir validation/consent_postgres -q -x -rA \
+            --basetemp=.local/consent-postgres-ci/temp \
+            --junitxml=.local/consent-postgres-ci/junit.xml
       - name: Preserve synthetic test results
         if: always()
         uses: actions/upload-artifact@v4
