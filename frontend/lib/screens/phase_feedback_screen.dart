@@ -5,6 +5,7 @@ import '../data/feedback_repository.dart';
 import '../models/feedback.dart';
 import '../theme/app_theme.dart';
 import '../widgets/coaching_pending_note.dart';
+import '../widgets/coaching_status_note.dart';
 import '../widgets/feedback_metrics.dart';
 import '../widgets/swing_video.dart';
 
@@ -131,6 +132,8 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
                   const SizedBox(height: 12),
                   const CoachingPendingNote(text: '서버에서 구간별 코멘트를 준비하고 있어요…'),
                 ],
+                const SizedBox(height: 8),
+                CoachingStatusNote(feedback: _feedback),
                 const SizedBox(height: 14),
                 _OverallScoreCard(feedback: _feedback),
                 const SizedBox(height: 14),
@@ -532,6 +535,14 @@ class _PhaseCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
+            if (phase.available &&
+                !phase.guidanceLimited &&
+                phase.reliability != 'low' &&
+                phase.coachCardLine.isNotEmpty)
+              const Text(
+                'GPT 코칭 · 검토 완료',
+                style: TextStyle(fontSize: 10.5, color: AppColors.hint),
+              ),
             Text(
               // LLM 구간 카드 한 줄이 있으면 그걸, 없으면 측정 상태 문구로 폴백.
               phase.available &&

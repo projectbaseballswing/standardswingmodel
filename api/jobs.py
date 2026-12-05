@@ -267,6 +267,21 @@ class JobManager:
         self._executor.submit(self._run_video, job, video_path, is_left)
         return job
 
+    def _has_coaching_consent(self, job: Job) -> bool:
+        """Read the authenticated owner, never an upload/client-supplied flag."""
+        from api.coaching_consent import has_coaching_consent
+        from sqlalchemy.exc import SQLAlchemyError
+
+        if not job.user_id:
+            return False
+        try:
+            with database.SessionLocal() as db:
+                return has_coaching_consent(db.get(database.User, job.user_id))
+        except SQLAlchemyError as error:
+            # No external transmission if consent lookup is unavailable.
+            logger.warning("coaching consent lookup failed (%s)", type(error).__name__)
+            return False
+
     def _attach_overall_coaching(self, job: Job) -> None:
         """Capture an optional GPT candidate privately; never auto-publish it."""
         if not isinstance(job.result, dict):
@@ -275,7 +290,11 @@ class JobManager:
         enabled = getattr(self, "coaching_enabled", False)
         failure_reason = ("generation_disabled" if not enabled else
                           "not_configured" if not self.openai_api_key else "generation_failed")
-        if enabled and self.openai_api_key:
+        may_generate = enabled and bool(self.openai_api_key)
+        if may_generate and not self._has_coaching_consent(job):
+            may_generate = False
+            failure_reason = "consent_required"
+        if may_generate:
             try:
                 generate_coaching(
                     job.result, api_key=self.openai_api_key, model=self.openai_model,
@@ -297,6 +316,11 @@ class JobManager:
         old = job.result.get(PRIVATE_KEY) or {}
         candidate = old.get("candidate")
         if not isinstance(candidate, dict) or not self.openai_api_key:
+            return
+        # Re-read before the second request; an overall candidate is not proof
+        # of current consent. The candidate and approval rules remain private.
+        if not self._has_coaching_consent(job):
+            job.result[PRIVATE_KEY] = {**old, "extended_status": "consent_required"}
             return
         sink = {}
         try:

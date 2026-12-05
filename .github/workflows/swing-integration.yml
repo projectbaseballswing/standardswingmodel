@@ -58,3 +58,60 @@ jobs:
         env:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
       - run: flutter build web --no-pub --no-web-resources-cdn
+
+  postgres-consent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Synthetic credentials for this disposable loopback service only. Never
+    # use repository/environment secrets or a shared DB in this job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: consent_pr96_admin
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: consent_pr96_00000096
+          POSTGRES_INITDB_ARGS: --set=cluster_name=swing-consent-pr96-isolated
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -U consent_pr96_admin -d consent_pr96_00000096"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      RUN_SUPABASE_INTEGRATION_TESTS: '0'
+      DATABASE_URL: ''
+      SUPABASE_URL: ''
+      SUPABASE_SERVICE_ROLE_KEY: ''
+      SUPABASE_STORAGE_BUCKET: ''
+      OPENAI_API_KEY: ''
+      OPENAI_COACHING_ENABLED: '0'
+      CONSENT_PG_CONFIRM: isolated-only
+      CONSENT_PG_TEST_URL: postgresql+psycopg://consent_pr96_admin:ci-disposable-only@127.0.0.1:55432/consent_pr96_00000096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-api.txt
+      - name: Install existing API test dependencies on the temporary runner
+        run: python -m pip install -r requirements-api.txt pandas scipy
+      - name: Actual PostgreSQL migrations, API, row locks and RLS
+        run: |
+          mkdir -p .local/consent-postgres-ci
+          python -m pytest validation/consent_postgres \
+            --confcutdir validation/consent_postgres -q -x -rA \
+            --basetemp=.local/consent-postgres-ci/temp \
+            --junitxml=.local/consent-postgres-ci/junit.xml
+      - name: Preserve synthetic test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consent-postgres-results
+          path: .local/consent-postgres-ci/junit.xml
+          if-no-files-found: warn
+          retention-days: 7

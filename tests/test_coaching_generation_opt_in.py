@@ -45,6 +45,7 @@ def test_enabled_provider_failure_reports_failure_without_retry(monkeypatch):
     monkeypatch.setattr(jobs, 'generate_coaching', overall)
     monkeypatch.setattr(jobs, 'generate_extended_coaching', extended)
     manager = object.__new__(JobManager)
+    monkeypatch.setattr(manager, '_has_coaching_consent', lambda job: True)
     manager.coaching_enabled = True
     manager.openai_api_key, manager.openai_model = 'offline-key', 'offline'
     r = report(); before = report_fingerprint(r)

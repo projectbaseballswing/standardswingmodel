@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 import re
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, BigInteger, create_engine, event, func
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, String, BigInteger, create_engine, event, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -60,6 +60,22 @@ class User(Base):
     nickname: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    # Existing accounts and old clients remain opted out. Only explicit signup
+    # consent with a matching notice version may enable the optional GPT step.
+    llm_coaching_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    llm_coaching_consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    llm_coaching_consent_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class CoachingConsentEvent(Base):
+    """Append-only application history, private to the authenticated backend."""
+    __tablename__ = "coaching_consent_events"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    consent: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    notice_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    source: Mapped[str] = mapped_column(String(24), nullable=False)
 
 
 class Swing(Base):

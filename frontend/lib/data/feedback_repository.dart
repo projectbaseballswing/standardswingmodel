@@ -140,25 +140,20 @@ class FeedbackRepository {
         ),
     ];
 
-    // 백엔드 LLM 코칭.
-    //  - 비교(직전 분석 있음)면 '이전 대비' 코칭을, 아니면 '프로 기준' 코칭을 쓴다.
-    //  - 비교인데 LLM 이 없으면 coaching=null → 규칙 기반(이전 대비 증감) 폴백.
+    // Score comparison and coaching availability are independent. A missing or
+    // unapproved comparison must not hide approved reference-based coaching.
     final comparable =
         comparison?['has_previous'] == true &&
         comparison?['comparable'] == true;
-    final coachingEnvelope = comparable ? comparison! : result;
-    var review = CoachingReview.fromJson(coachingEnvelope['coaching_review']);
-    Coaching? selectedCoaching;
-    if (review.canDisplay) {
-      // Do not parse or display any pending/blocked candidate, even if a
-      // malformed server response accidentally includes its private text.
-      try {
-        selectedCoaching = _mapCoaching(coachingEnvelope['coaching']);
-      } on TypeError {
-        selectedCoaching = null;
-      }
-      if (selectedCoaching == null) {
-        review = const CoachingReview(status: 'blocked');
+    var (review, selectedCoaching) = _reviewedCoaching(result);
+    if (comparable) {
+      final (comparisonReview, comparisonCoaching) = _reviewedCoaching(
+        comparison!,
+        isComparison: true,
+      );
+      if (comparisonCoaching != null) {
+        review = comparisonReview;
+        selectedCoaching = comparisonCoaching;
       }
     }
     final coaching = available && reliableFeedback(reliability)
@@ -377,7 +372,25 @@ class FeedbackRepository {
   ///
   /// 종합 요약/코칭(overall_summary/overall_coach)이 둘 다 문자열일 때만 유효로 본다.
   /// 그래야 부분적으로 깨진 응답에 섞이지 않는다.
-  Coaching? _mapCoaching(dynamic raw) {
+  (CoachingReview, Coaching?) _reviewedCoaching(
+    Map<String, dynamic> envelope, {
+    bool isComparison = false,
+  }) {
+    final review = CoachingReview.fromJson(envelope['coaching_review']);
+    if (!review.canDisplay) return (review, null);
+    try {
+      final coaching = _mapCoaching(
+        envelope['coaching'],
+        isComparison: isComparison,
+      );
+      if (coaching != null) return (review, coaching);
+    } on TypeError {
+      // Malformed text never gains permission from approval metadata alone.
+    }
+    return (const CoachingReview(status: 'blocked'), null);
+  }
+
+  Coaching? _mapCoaching(dynamic raw, {bool isComparison = false}) {
     if (raw is! Map<String, dynamic>) return null;
     final summary = raw['overall_summary'];
     final coach = raw['overall_coach'];
@@ -420,6 +433,7 @@ class FeedbackRepository {
     }
 
     return Coaching(
+      isComparison: isComparison,
       overallSummary: summary,
       overallCoach: coach,
       coachFeedback: _mapCoachFeedback(raw['coach_feedback']),
@@ -783,8 +797,8 @@ class FeedbackRepository {
       final hasIssue = item.features.any((f) => f.evidence?.isIssue == true);
       // LLM 부위 코칭이 있으면 요약/포인트를 그걸로 대체(없으면 규칙 기반).
       // - 측정 불가(limited) 부위는 안내 문구를 써야 하므로 LLM 로 덮지 않는다.
-      // - feedback.coaching 은 비교면 '이전 대비', 아니면 '프로 기준' 코칭이라
-      //   (리포지토리에서 이미 상황에 맞게 선택됨) 상태 구분 없이 그대로 쓴다.
+      // - Approved comparison text has precedence. Otherwise approved reference
+      //   coaching may coexist with score deltas; the screen names its basis.
       final partCoaching = status == JointStatus.limited
           ? null
           : feedback.coaching?.parts[item.key];
@@ -811,6 +825,9 @@ class FeedbackRepository {
           summary: partCoaching != null && partCoaching.summary.isNotEmpty
               ? partCoaching.summary
               : _jointSummary(item, status),
+          summarySource: partCoaching?.summary.isNotEmpty == true
+              ? 'GPT 코칭 · 검토 완료'
+              : '분석 결과 안내 · 기본 설명',
           coachComment: _jointCoach(item, status),
           pointsTitle: status == JointStatus.limited
               ? '분석 안내'

@@ -80,7 +80,8 @@ def test_login_errors_and_openapi(mock_client):
     schemas = mock_client.get("/openapi.json").json()["components"]["schemas"]
     for name, fields in (("RegisterRequest", {"id", "password", "email", "nickname"}),
                          ("LoginRequest", {"id", "password"})):
-        assert set(schemas[name]["properties"]) == fields
+        optional = {"llm_coaching_consent", "llm_coaching_consent_version"} if name == "RegisterRequest" else set()
+        assert set(schemas[name]["properties"]) == fields | optional
         assert set(schemas[name]["required"]) == fields
         assert schemas[name]["additionalProperties"] is False
 

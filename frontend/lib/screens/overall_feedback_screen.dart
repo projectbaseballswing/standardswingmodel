@@ -11,6 +11,7 @@ import '../video/selected_video.dart';
 import '../widgets/body_part_art.dart';
 import '../widgets/swing_video.dart';
 import '../widgets/feedback_metrics.dart';
+import '../widgets/coaching_status_note.dart';
 
 /// 종합 피드백 화면.
 ///
@@ -1032,16 +1033,14 @@ class _CoachCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            feedback.coachingReview.notice,
-            key: const Key('coaching-review-notice'),
-            style: const TextStyle(fontSize: 11.5, color: AppColors.hint),
-          ),
+          CoachingStatusNote(feedback: feedback),
           const SizedBox(height: 14),
           if (strength != null)
             _CoachStep(
               icon: Icons.check_circle_outline,
-              label: '잘한 점 · 기준과 가까운 구간',
+              label: feedback.coaching == null
+                  ? '잘한 점 · 기준과 가까운 구간'
+                  : '잘한 점 · 분석 결과 기본 설명',
               text: feedback.coaching == null
                   ? strength.observation
                   : '${strength.observation}\n다른 구간에서는 결과가 달라질 수 있어요.',
