@@ -15,6 +15,9 @@ def _manager(auto_approve):
     manager.openai_api_key, manager.openai_model = 'offline-key', 'offline'
     manager.coaching_enabled = True
     manager.coaching_auto_approve = auto_approve
+    # Consent gating is covered by its own suites; grant it here so these tests
+    # exercise only the auto-approve path (synthetic owner has no DB consent row).
+    manager._has_coaching_consent = lambda job: True
     return manager
 
 
