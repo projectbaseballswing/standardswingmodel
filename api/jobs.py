@@ -26,7 +26,8 @@ from feedback.compare import MODEL_VERSION, SwingComparison
 from feedback.compare_v2 import SwingComparisonV2
 from feedback.llm_coach import generate_coaching, generate_extended_coaching
 from feedback.coaching_review import (
-    PRIVATE_KEY, capture_review, capture_extended_review, context_for, report_fingerprint,
+    PRIVATE_KEY, approve_review, capture_review, capture_extended_review, context_for,
+    rebind_approved_evidence, report_fingerprint,
 )
 from feedback.pipeline import PipelineError, SwingPipeline
 from feedback.reference import ReferenceStore
@@ -123,6 +124,7 @@ class JobManager:
         coaching_scope: str = "overall",
         pose_storage_factory=None,
         coaching_enabled: bool = False,
+        coaching_auto_approve: bool = False,
     ):
         self.store = store
         self.reference_fps = reference_fps
@@ -132,6 +134,8 @@ class JobManager:
         self.openai_model = openai_model
         self.coaching_scope = coaching_scope
         self.coaching_enabled = coaching_enabled is True
+        # 사람 검토 없이 생성 후보를 즉시 자동 승인할지. 기본은 검토 게이트 유지.
+        self.coaching_auto_approve = coaching_auto_approve is True
         self._pose_storage_factory = pose_storage_factory
         self._pipeline_factory = pipeline_factory
         self._pipeline: Optional[SwingPipeline] = None
@@ -282,8 +286,31 @@ class JobManager:
             logger.warning("coaching consent lookup failed (%s)", type(error).__name__)
             return False
 
+    def _maybe_auto_approve(self, report: dict, envelope: Any, *, context: dict,
+                            previous: Optional[dict] = None) -> Any:
+        """검토 게이트 우회 플래그가 켜져 있으면 생성된 후보를 시스템이 즉시 승인한다.
+
+        OPENAI_COACHING_AUTO_APPROVE=1 이 아니면 봉투를 그대로 둬 사람 검토를 거친다.
+        승인이 실패(근거 불일치·정책 차단 등)하면 원래 봉투를 유지한다.
+        """
+        if not getattr(self, "coaching_auto_approve", False):
+            return envelope
+        if not isinstance(envelope, dict) or envelope.get("status") != "review_required":
+            return envelope
+        try:
+            return approve_review(
+                report, envelope, context=context,
+                reviewer_id="system-auto-approve",
+                note="자동 승인(OPENAI_COACHING_AUTO_APPROVE=1)",
+                expected_candidate_sha256=envelope.get("candidate_sha256"),
+                previous=previous,
+            )
+        except Exception as error:
+            logger.warning("coaching auto-approve failed (%s)", type(error).__name__)
+            return envelope
+
     def _attach_overall_coaching(self, job: Job) -> None:
-        """Capture an optional GPT candidate privately; never auto-publish it."""
+        """Capture an optional GPT candidate privately; auto-approve only when enabled."""
         if not isinstance(job.result, dict):
             return
         sink = {}
@@ -304,10 +331,12 @@ class JobManager:
                 # A coaching failure must not change score/analysis success.
                 logger.warning("coaching capture failed (%s)", type(error).__name__)
         job.result["coaching"] = None
-        job.result[PRIVATE_KEY] = capture_review(
-            job.result, sink, context=context_for(job.analysis_id, job.user_id),
+        context = context_for(job.analysis_id, job.user_id)
+        envelope = capture_review(
+            job.result, sink, context=context,
             scope="overall", failure_reason=failure_reason,
         )
+        job.result[PRIVATE_KEY] = self._maybe_auto_approve(job.result, envelope, context=context)
 
     def _attach_extended_coaching(self, job: Job) -> None:
         """Merge new text into the private candidate and invalidate prior approval."""
@@ -330,9 +359,9 @@ class JobManager:
             )
         except Exception as error:
             logger.warning("extended coaching capture failed (%s)", type(error).__name__)
-        job.result[PRIVATE_KEY] = capture_extended_review(
-            job.result, old, sink, context=context_for(job.analysis_id, job.user_id),
-        )
+        context = context_for(job.analysis_id, job.user_id)
+        envelope = capture_extended_review(job.result, old, sink, context=context)
+        job.result[PRIVATE_KEY] = self._maybe_auto_approve(job.result, envelope, context=context)
         job.result["coaching"] = None
 
     def _merge_save_coaching(self, job: Job) -> None:
@@ -353,6 +382,31 @@ class JobManager:
             merged["coaching"] = None
             merged[PRIVATE_KEY] = envelope
             row.result = merged
+
+    def _rebind_coaching_evidence(self, job: Job) -> None:
+        """Bind an approved envelope's evidence hash to the report as persisted.
+
+        The hash is captured before the report is written; any serialization drift
+        between the in-memory report and the stored JSON would otherwise make the
+        read gate treat a valid approval as stale. Re-fingerprinting against the
+        persisted row (never the in-memory copy) guarantees the gate matches, while
+        rebind only touches candidates that still validate against that report.
+        """
+        with database.SessionLocal.begin() as db:
+            row = db.execute(
+                select(Swing).where(Swing.analysis_id == job.analysis_id).with_for_update()
+            ).scalar_one_or_none()
+            if row is None or not isinstance(row.result, dict):
+                return
+            envelope = row.result.get(PRIVATE_KEY)
+            rebound = rebind_approved_evidence(row.result, envelope)
+            if rebound is envelope:
+                return
+            merged = dict(row.result)
+            merged[PRIVATE_KEY] = rebound
+            row.result = merged
+            if isinstance(job.result, dict):
+                job.result[PRIVATE_KEY] = rebound
 
     def _run_video(self, job: Job, video_path: str, is_left: bool) -> None:
         job.status = "processing"
@@ -421,12 +475,16 @@ class JobManager:
             # 전체 덮어쓰기(_save) 가 아니라 병합 저장만 해, 다른 writer(이전대비 비교 캐시)의
             # 변경을 지우지 않는다.
             self._save(job)
+            # done 스냅샷이 저장된 직후, 승인 봉투의 증거 지문을 '저장된 report'에
+            # 맞춰 재결속한다(캡처~직렬화 사이 드리프트로 읽기 게이트가 stale 처리하는 것 방지).
+            self._rebind_coaching_evidence(job)
             # 관절·구간 코칭은 done 이후에 채운다. 느려도 종합 표시를 막지 않는다.
             # done 은 이미 확정 저장했으므로, 여기서 실패해도 분석을 되돌리지 않는다.
             if run_extended:
                 try:
                     self._attach_extended_coaching(job)
                     self._merge_save_coaching(job)
+                    self._rebind_coaching_evidence(job)
                 except Exception:
                     logger.exception("extended coaching persist failed for %s", job.analysis_id)
         except PipelineError as exc:
