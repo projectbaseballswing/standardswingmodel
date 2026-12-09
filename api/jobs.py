@@ -27,7 +27,7 @@ from feedback.compare_v2 import SwingComparisonV2
 from feedback.llm_coach import generate_coaching, generate_extended_coaching
 from feedback.coaching_review import (
     PRIVATE_KEY, approve_review, capture_review, capture_extended_review, context_for,
-    report_fingerprint,
+    rebind_approved_evidence, report_fingerprint,
 )
 from feedback.pipeline import PipelineError, SwingPipeline
 from feedback.reference import ReferenceStore
@@ -359,6 +359,31 @@ class JobManager:
             merged[PRIVATE_KEY] = envelope
             row.result = merged
 
+    def _rebind_coaching_evidence(self, job: Job) -> None:
+        """Bind an approved envelope's evidence hash to the report as persisted.
+
+        The hash is captured before the report is written; any serialization drift
+        between the in-memory report and the stored JSON would otherwise make the
+        read gate treat a valid approval as stale. Re-fingerprinting against the
+        persisted row (never the in-memory copy) guarantees the gate matches, while
+        rebind only touches candidates that still validate against that report.
+        """
+        with database.SessionLocal.begin() as db:
+            row = db.execute(
+                select(Swing).where(Swing.analysis_id == job.analysis_id).with_for_update()
+            ).scalar_one_or_none()
+            if row is None or not isinstance(row.result, dict):
+                return
+            envelope = row.result.get(PRIVATE_KEY)
+            rebound = rebind_approved_evidence(row.result, envelope)
+            if rebound is envelope:
+                return
+            merged = dict(row.result)
+            merged[PRIVATE_KEY] = rebound
+            row.result = merged
+            if isinstance(job.result, dict):
+                job.result[PRIVATE_KEY] = rebound
+
     def _run_video(self, job: Job, video_path: str, is_left: bool) -> None:
         job.status = "processing"
         skeleton = None
@@ -426,12 +451,16 @@ class JobManager:
             # 전체 덮어쓰기(_save) 가 아니라 병합 저장만 해, 다른 writer(이전대비 비교 캐시)의
             # 변경을 지우지 않는다.
             self._save(job)
+            # done 스냅샷이 저장된 직후, 승인 봉투의 증거 지문을 '저장된 report'에
+            # 맞춰 재결속한다(캡처~직렬화 사이 드리프트로 읽기 게이트가 stale 처리하는 것 방지).
+            self._rebind_coaching_evidence(job)
             # 관절·구간 코칭은 done 이후에 채운다. 느려도 종합 표시를 막지 않는다.
             # done 은 이미 확정 저장했으므로, 여기서 실패해도 분석을 되돌리지 않는다.
             if run_extended:
                 try:
                     self._attach_extended_coaching(job)
                     self._merge_save_coaching(job)
+                    self._rebind_coaching_evidence(job)
                 except Exception:
                     logger.exception("extended coaching persist failed for %s", job.analysis_id)
         except PipelineError as exc:

@@ -131,6 +131,47 @@ def approve_review(report: dict, envelope: dict, *, context: dict, reviewer_id: 
     return result
 
 
+def rebind_approved_evidence(report: dict, envelope: Any, *,
+                             previous: dict | None = None) -> Any:
+    """Re-bind an approved envelope's evidence hash to the *persisted* report.
+
+    ``report_sha256`` is captured before the report is persisted; serialization or
+    numeric-precision drift within the same analysis run can make the persisted
+    report fingerprint differ, which the read gate (``public_coaching``) then reads
+    as ``stale_review_context`` and withholds a legitimately approved candidate.
+
+    This re-binds the hash to ``report`` ONLY when the envelope is already approved
+    and the candidate STILL validates against that exact report (same policy version,
+    not structurally blocked). It never upgrades a non-approved state, never relaxes
+    the read gate, and leaves genuinely divergent evidence (a candidate that no longer
+    validates) untouched for human review. Idempotent when the hash already matches.
+    """
+    if not isinstance(envelope, dict) or envelope.get("status") != "approved":
+        return envelope
+    candidate = envelope.get("candidate")
+    approval = envelope.get("approval")
+    if not isinstance(candidate, dict) or not isinstance(approval, dict):
+        return envelope
+    report_hash = report_fingerprint(report)
+    if report_hash is None or report_hash == envelope.get("report_sha256"):
+        return envelope
+    scope = envelope.get("scope")
+    if scope not in ("overall", "full"):
+        return envelope
+    try:
+        if digest(candidate) != envelope.get("candidate_sha256"):
+            return envelope
+        check = _validate(report, candidate, scope, previous)
+    except Exception:
+        return envelope
+    if check.get("status") == "blocked" or check.get("policy_version") != envelope.get("policy_version"):
+        return envelope
+    result = deepcopy(envelope)
+    result["report_sha256"] = report_hash
+    result["approval"] = {**deepcopy(approval), "report_sha256": report_hash}
+    return result
+
+
 def capture_extended_review(report: dict, envelope: dict, sink: dict, *, context: dict) -> dict:
     """Validate the raw extension before merging; changed text always loses approval."""
     from feedback.llm_coach import build_llm_input

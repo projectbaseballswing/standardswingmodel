@@ -15,7 +15,7 @@ from api.database import SessionLocal, Swing
 from api.jobs import Job, JobManager
 from feedback.coaching_review import (
     PRIVATE_KEY, approve_review, capture_review, context_for, public_coaching,
-    public_result, report_fingerprint,
+    public_result, rebind_approved_evidence, report_fingerprint,
 )
 from tests.auth_helpers import authenticate
 
@@ -82,6 +82,35 @@ def test_stale_or_forged_approval_is_withheld(change):
     if change=='handedness':r['handedness']='left'
     if change=='reference_id':r['reference_id']='another-reference'
     assert public_coaching(r,e,context=ctx)[0] is None
+
+
+def test_rebind_restores_approved_candidate_after_serialization_drift():
+    # The hash is captured before persistence; simulate drift by corrupting the
+    # stored report_sha256 so the read gate withholds an otherwise-valid approval.
+    r=report();ctx=context_for('analysis','owner');e=approved(r,ctx)
+    drifted=copy.deepcopy(e)
+    drifted['report_sha256']='0'*64
+    assert public_coaching(r,drifted,context=ctx)[0] is None
+    assert public_coaching(r,drifted,context=ctx)[1]['reason']=='stale_review_context'
+    rebound=rebind_approved_evidence(r,drifted)
+    assert rebound['report_sha256']==report_fingerprint(r)
+    assert rebound['approval']['report_sha256']==report_fingerprint(r)
+    c,m=public_coaching(r,rebound,context=ctx)
+    assert c==candidate() and m['status']=='approved' and m['display_allowed']
+
+
+def test_rebind_never_upgrades_unreviewed_or_tampered_candidates():
+    r=report();ctx=context_for('analysis','owner')
+    # Non-approved envelopes are returned untouched (no silent approval).
+    pend=pending(r,ctx)
+    assert rebind_approved_evidence(r,pend) is pend
+    # A tampered candidate (hash no longer matches) is not re-bound.
+    e=approved(r,ctx);e['report_sha256']='0'*64
+    e['candidate']['overall_coach']='unreviewed replacement'
+    assert rebind_approved_evidence(r,e) is e
+    # A matching hash is a no-op (idempotent), returning the same object.
+    ok=approved(r,ctx)
+    assert rebind_approved_evidence(r,ok) is ok
 
 
 def test_blocked_and_failed_are_distinct_and_cannot_be_approved():
