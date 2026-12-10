@@ -10,7 +10,7 @@ String? feedbackPhaseSupportNotice(Map<String, dynamic> phase, {double? fps}) {
   }
   final count = (frames[1] as int) - (frames[0] as int);
   if (count <= 2) {
-    return '구간이 매우 짧아요($count프레임 간격·경계 포함 관측값 ${count + 1}개). 점수는 참고용으로 유지하고 동작 판단·연습 안내는 보류해요.';
+    return '구간이 매우 짧게 측정되었어요. 해당 구간의 그래프를 주의 깊게 봐주세요.';
   }
   if (fps != null) {
     if (!fps.isFinite || fps <= 0) return '구간의 FPS를 확인해야 해 동작 판단과 연습 안내를 보류해요.';

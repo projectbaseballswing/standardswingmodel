@@ -16,34 +16,33 @@ String? feedbackMeasurementFamily(String? version) {
 
 String? feedbackNormalizedDefinition(String key, String? version) {
   final family = feedbackMeasurementFamily(version);
-  final relative = const {
-    'hand_x_from_shoulder': '양 손목 중심과 양 어깨 중심의 화면상 앞뒤 상대 위치',
-    'hand_y_from_shoulder': '양 손목 중심과 양 어깨 중심의 화면상 상대 높이',
-    'shoulder_x_from_hip': '양 어깨 중심과 골반 중심의 화면상 앞뒤 상대 위치',
-    'shoulder_y_from_hip': '양 어깨 중심과 골반 중심의 화면상 상대 높이',
-    'lead_ankle_x_from_hip': '앞발목과 골반 중심의 화면상 앞뒤 상대 위치',
+  final plain = const {
+    'hand_x_from_shoulder': '어깨를 기준으로 손이 앞뒤로 얼마나 가 있는지',
+    'hand_y_from_shoulder': '어깨를 기준으로 손이 위아래로 얼마나 있는지',
+    'shoulder_x_from_hip': '골반을 기준으로 상체가 앞뒤로 얼마나 가 있는지',
+    'shoulder_y_from_hip': '골반을 기준으로 어깨가 위아래로 얼마나 있는지',
+    'lead_ankle_x_from_hip': '골반을 기준으로 앞발이 앞뒤로 얼마나 가 있는지',
   }[key];
-  if (relative != null) {
-    if (family == null) {
-      return '$relative예요. 저장된 모델의 정규화 기준을 확인할 수 없어 최신 단위를 적용하지 않아요.'
-          '${key == 'lead_ankle_x_from_hip' ? ' 실제 보폭·스탠스 폭·이동 거리가 아니에요.' : ''}';
-    }
-    final scale = family == 'torso-leg-v2' && key != 'lead_ankle_x_from_hip'
-        ? '몸통 길이'
-        : '어깨너비';
-    final limit = key == 'lead_ankle_x_from_hip'
+  if (plain != null) {
+    final ankle = key == 'lead_ankle_x_from_hip';
+    final limit = ankle
         ? '실제 보폭·스탠스 폭·이동 거리가 아니에요.'
-        : '실제 거리(cm)를 나타내지는 않아요.';
-    return '$relative를 $scale 기준으로 정규화한 값이에요. $limit';
+        : '실제 거리(cm)는 아니에요.';
+    if (family == null) {
+      return '$plain 보여주는 값이에요. 저장된 모델의 측정 기준을 확인할 수 없어 최신 단위는 적용하지 않았어요.'
+          '${ankle ? ' $limit' : ''}';
+    }
+    final scale = family == 'torso-leg-v2' && !ankle ? '몸통 길이' : '어깨너비';
+    return '$plain 보여주는 값이에요. 사람마다 키·체형이 달라서 $scale를 기준으로 맞춰 쟀고, $limit';
   }
   if (key == 'lead_ankle_y_from_hip') {
     if (family == 'torso-leg-v2') {
-      return '뒷발목을 바닥 기준으로 삼은 앞발목의 화면상 상대 높이예요. 양쪽 다리 길이 평균의 중앙값으로 정규화하며, 실제 바닥 높이나 체형·촬영 구도의 영향이 없어졌다는 뜻은 아니에요.';
+      return '뒷발목 높이를 기준으로 앞발이 얼마나 올라가 있는지 보여줘요. 키·체형 차이를 맞춰 쟀지만, 실제 지면에서 든 높이나 촬영 구도의 영향이 사라진 건 아니에요.';
     }
     if (family == 'shoulder-width-v1') {
-      return '골반 중심 기준 앞발목의 화면상 상대 높이를 어깨너비로 정규화한 값이에요. 실제 지면에서 발을 들어 올린 높이는 아니에요.';
+      return '골반 중심을 기준으로 앞발이 얼마나 올라가 있는지 어깨너비로 맞춰 쟀어요. 실제로 지면에서 발을 든 높이는 아니에요.';
     }
-    return '저장된 모델에서 앞발 높이의 기준점과 정규화 방식을 확인할 수 없어요. 최신 모델의 뒷발목·다리 길이 기준을 적용하지 않아요.';
+    return '저장된 모델에서 앞발 높이의 기준을 확인할 수 없어 최신 기준은 적용하지 않았어요.';
   }
   return null;
 }

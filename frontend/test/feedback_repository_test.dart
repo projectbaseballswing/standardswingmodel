@@ -497,10 +497,13 @@ void main() {
       expect(feedback.summary, '지난 스윙보다 전체적으로 좋아졌어요.');
       expect(feedback.coaching!.parts['lead_arm']!.summary, '앞팔이 지난번보다 안정됐어요.');
 
-      // 부위 상세: 개선(improved) 상태 + 이전 대비 LLM 포인트.
+      // 부위 상세: 개선(improved) 상태. 직전 스윙이 있으면 요약은 규칙 기반 '이전 대비'
+      // 문장(라벨 숨김)이고, GPT 부위 코칭의 '포인트'는 그대로 적용된다.
       final part = repo.buildPartAnalyses(feedback).single;
       expect(part.status, JointStatus.improved);
-      expect(part.summary, '앞팔이 지난번보다 안정됐어요.');
+      expect(part.summary, contains('이전보다 안정적으로 개선'));
+      expect(part.summaryFromGpt, isFalse);
+      expect(part.summarySource, '');
       expect(part.points, ['지금 리듬을 유지해 보세요.']);
     });
 

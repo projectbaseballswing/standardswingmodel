@@ -662,19 +662,35 @@ class _ScoreCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(style.messageIcon, size: 16, color: style.color),
+                // 채워진 원 + 흰 아이콘 배지.
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: style.color,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    style.messageIcon,
+                    size: 15,
+                    color: Colors.white,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        part.summarySource,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.hint,
+                      // GPT 코칭·비교 요약일 땐 출처 라벨을 숨기고(summarySource=''),
+                      // 규칙 기반 폴백일 땐 출처 라벨을 유지한다.
+                      if (!part.summaryFromGpt && part.summarySource.isNotEmpty)
+                        Text(
+                          part.summarySource,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.hint,
+                          ),
                         ),
-                      ),
                       Text(
                         part.summary,
                         style: TextStyle(
@@ -986,14 +1002,31 @@ class _FeatureListCardState extends State<_FeatureListCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${widget.part.label} 세부 항목',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '항목을 누르면 스윙 전체 변화를 볼 수 있어요.',
-            style: TextStyle(fontSize: 11.5, color: AppColors.hint),
+          // 제목 + 안내 문구(헤더)만 연한 파랑 배경으로 묶는다.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF4FD),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${widget.part.label} 세부 항목',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  '항목을 누르면 스윙 전체 변화를 볼 수 있어요.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.hint),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           for (var i = 0; i < features.length; i++) ...[
@@ -1057,16 +1090,20 @@ class _FeatureTile extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        feature.directionText != null
-                            ? '${feature.directionText}.'
-                            : _directionText(feature.direction),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.hint,
+                      // 펼치면 아래 상세 설명(보라 박스)과 중복되므로, 접힘 상태의
+                      // 미리보기로만 보여준다.
+                      if (!expanded) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          feature.directionText != null
+                              ? '${feature.directionText}.'
+                              : _directionText(feature.direction),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.hint,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -1126,10 +1163,7 @@ class _FeatureDetail extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ① 스윙 단계별 실제 값 변화 (내 스윙 vs 기준 ±편차)
-          Text(
-            reliabilityLabel(feature.reliability),
-            style: const TextStyle(fontSize: 11, color: AppColors.hint),
-          ),
+          // 그래프가 있으면 '스윙 단계별 … 변화' 제목을 먼저, 그 아래 신뢰도 안내.
           if (series != null && series.isNotEmpty) ...[
             Text(
               '스윙 단계별 ${feature.unit == 'deg' ? '각도' : '위치'} 변화',
@@ -1138,6 +1172,13 @@ class _FeatureDetail extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            const SizedBox(height: 2),
+          ],
+          Text(
+            reliabilityLabel(feature.reliability),
+            style: const TextStyle(fontSize: 11, color: AppColors.hint),
+          ),
+          if (series != null && series.isNotEmpty) ...[
             const SizedBox(height: 8),
             if (series.length >= 2)
               Wrap(
@@ -1175,76 +1216,62 @@ class _FeatureDetail extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
-          // LLM 관절 코멘트(scope='full' 일 때만). 없으면 표시하지 않는다.
-          for (final notice in feature.measurementNotices)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                notice,
-                style: const TextStyle(fontSize: 12, color: AppColors.subtitle),
-              ),
-            ),
-          // 임팩트 순간·움직임 폭은 숫자 카드 대신 이 코멘트가 말로 설명한다.
-          if (feature.displayedComment.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              feature.commentSource,
-              style: const TextStyle(fontSize: 11, color: AppColors.hint),
-            ),
+          // 분석 결과 안내: ① 분석 결과 설명 ② 측정 구간 확인 ③ 측정 항목과 단위를
+          // 하나의 보라 박스에 번호 섹션으로 모은다.
+          if (feature.displayedComment.isNotEmpty ||
+              feature.measurementNotices.isNotEmpty ||
+              feature.description.isNotEmpty) ...[
+            const SizedBox(height: 12),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFFF3F0FB),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.auto_awesome,
-                    size: 15,
-                    color: Color(0xFF8A6BEA),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      feature.displayedComment,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.5,
-                        color: AppColors.subtitle,
+                  Row(
+                    children: const [
+                      Icon(
+                        Icons.auto_awesome,
+                        size: 15,
+                        color: Color(0xFF8A6BEA),
                       ),
-                    ),
+                      SizedBox(width: 6),
+                      Text(
+                        '분석 결과 안내',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
+                  // ① 분석 결과 설명 (제목 없이 바로 문구)
+                  if (feature.displayedComment.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(feature.displayedComment, style: _noticeBodyStyle),
+                  ],
+                  // ② 측정 구간 확인 (ⓘ + 문구)
+                  if (feature.measurementNotices.isNotEmpty) ...[
+                    const _NoticeDivider(),
+                    for (final notice in feature.measurementNotices)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: _NoticeRow(text: notice),
+                      ),
+                  ],
+                  // ③ 측정 항목과 단위 (ⓘ + "해당 항목은 …")
+                  if (feature.description.isNotEmpty) ...[
+                    const _NoticeDivider(),
+                    _NoticeRow(text: '해당 항목은 ${feature.description}'),
+                  ],
                 ],
               ),
             ),
           ],
-          if (feature.description.isNotEmpty)
-            Material(
-              color: Colors.transparent,
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text(
-                  '측정 항목과 단위 보기',
-                  style: TextStyle(fontSize: 12),
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      feature.description,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: AppColors.subtitle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
@@ -1740,6 +1767,37 @@ enum _Align { left, center, right }
 // ---------------------------------------------------------------------------
 // 공통 위젯 / 상태 스타일
 // ---------------------------------------------------------------------------
+// '분석 결과 안내' 보라 박스의 공용 본문 스타일/섹션 제목/구분선.
+const _noticeBodyStyle = TextStyle(
+  fontSize: 12.5,
+  height: 1.5,
+  color: AppColors.subtitle,
+);
+
+/// ⓘ 아이콘 + 본문 한 줄 (측정 구간 확인 / 측정 항목과 단위에 공용).
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Icon(Icons.info_outline, size: 15, color: Color(0xFF8A6BEA)),
+      const SizedBox(width: 6),
+      Expanded(child: Text(text, style: _noticeBodyStyle)),
+    ],
+  );
+}
+
+class _NoticeDivider extends StatelessWidget {
+  const _NoticeDivider();
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 12),
+    child: Divider(height: 1, thickness: 0.6, color: Color(0xFFE3DEF2)),
+  );
+}
+
 class _Card extends StatelessWidget {
   const _Card({required this.child});
 

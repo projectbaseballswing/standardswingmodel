@@ -239,6 +239,33 @@ class FeedbackRepository {
     // 큰 부위(왼쪽 팔/몸통 등)로 안내하도록 쓴다. 없으면 ''.
     final priorityPartName = partNames[guidance.issues.firstOrNull?.part] ?? '';
 
+    // 부위별 '가장 많이 기준에 가까워진/멀어진 세부 항목' 힌트. 비교 응답의 joints
+    // (gap_narrowed: +면 기준에 가까워짐=개선)에서 부위(body_part)마다 변화가 가장 큰
+    // 항목을 고른다. 관절별 분석 부위 요약("특히 {항목}이 …")에 쓴다.
+    final partImprovementHints =
+        <String, ({String feature, bool improved})>{};
+    if (comparable && reliableFeedback(reliability)) {
+      final bestAbsGap = <String, double>{};
+      for (final j in (comparison!['joints'] as List?) ?? const []) {
+        if (j is! Map) continue;
+        final bodyPart = j['body_part'];
+        final gap = _number(j['gap_narrowed']);
+        final jKey = j['key'];
+        if (bodyPart is! String ||
+            gap == null ||
+            jKey is! String ||
+            gap.abs() < 1.0) {
+          continue;
+        }
+        final prev = bestAbsGap[bodyPart];
+        if (prev == null || gap.abs() > prev) {
+          bestAbsGap[bodyPart] = gap.abs();
+          partImprovementHints[bodyPart] =
+              (feature: feedbackFeatureName(jKey, jKey), improved: gap > 0);
+        }
+      }
+    }
+
     // 부위별 세부 항목(피처)을 모은다.
     // 신뢰도 낮음(뒷팔 팔꿈치 등)과 미측정 세부 항목은 제외하되 부위 점수는 보존한다.
     final featuresByPart = <String, List<FeatureAnalysis>>{};
@@ -259,7 +286,7 @@ class FeedbackRepository {
                     )
                     case final String notice)
                   phase['key'] as String:
-                      '${phase['name'] ?? phase['key']}: $notice',
+                      '${phase['name'] ?? phase['key']} $notice',
           },
           coaching: guidance.eligibleJoints.contains(j['key'])
               ? coaching
@@ -416,6 +443,7 @@ class FeedbackRepository {
           : '분석 결과 안내 · 기본 설명',
       comparisonSummary: comparisonSummary,
       priorityPartName: priorityPartName,
+      partImprovementHints: partImprovementHints,
       items: items,
       coaching: coaching,
       scoreContributions: [
@@ -849,6 +877,44 @@ class FeedbackRepository {
   // 관절별 분석(상세 피드백)
   // -------------------------------------------------------------------------
 
+  /// 주격 조사(이/가)를 받침 유무로 붙인다.
+  String _subjectParticle(String value) {
+    if (value.isEmpty) return value;
+    final code = value.runes.last;
+    final hasFinal =
+        code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 != 0;
+    return '$value${hasFinal ? '이' : '가'}';
+  }
+
+  /// 부위 요약을 "이전 대비 개선/악화 + 특히 어느 세부 항목이 기준에 가까워졌/멀어졌는지"
+  /// 2문장으로 만든다(규칙 기반). 직전 스윙·점수가 없으면 ''를 반환해 기존 요약으로 폴백한다.
+  String _buildPartComparisonSummary(
+    FeedbackItem item,
+    ({String feature, bool improved})? hint,
+  ) {
+    final cur = item.currentScore;
+    final prev = item.previousScore;
+    if (cur == null || prev == null) return '';
+    final delta = cur - prev;
+    const band = 1.0; // ±1점 이내는 '비슷'으로 본다.
+    final improvedPart = delta > band;
+    final worsenedPart = delta < -band;
+    final s1 = improvedPart
+        ? '${item.label}의 움직임이 이전보다 안정적으로 개선되었습니다.'
+        : worsenedPart
+        ? '${item.label}의 움직임이 이전보다 불안정하게 바뀌었습니다.'
+        : '${item.label}의 움직임이 이전과 비슷하게 유지되었습니다.';
+    // 세부 항목은 부위 변화 방향과 일치할 때만 덧붙인다(모순 방지).
+    if (hint != null &&
+        ((improvedPart && hint.improved) || (worsenedPart && !hint.improved))) {
+      final subj = _subjectParticle(hint.feature);
+      return hint.improved
+          ? '$s1 특히 $subj 기준 스윙에 더 가까워졌습니다.'
+          : '$s1 특히 $subj 기준 스윙에서 더 멀어졌습니다.';
+    }
+    return s1;
+  }
+
   /// 종합 피드백을 부위별 상세 분석 목록으로 펼친다.
   ///
   /// ⚠️ 백엔드 연동 상태 ⚠️
@@ -867,6 +933,14 @@ class FeedbackRepository {
           ? null
           : feedback.coaching?.parts[item.key];
       final llmPoints = partCoaching?.points ?? const <String>[];
+      // 직전 스윙이 있으면 부위 요약을 "이전 대비 개선/악화 + 세부 항목" 규칙 기반으로.
+      final partComparison = status == JointStatus.limited
+          ? ''
+          : _buildPartComparisonSummary(
+              item,
+              feedback.partImprovementHints[item.key],
+            );
+      final usePartComparison = partComparison.isNotEmpty;
       // 몸통이 회전 확인에 걸렸으면 그 문장을 규칙 기반 포인트 앞에 둔다.
       final rotationPoints =
           item.key == 'torso' && status != JointStatus.limited
@@ -886,12 +960,19 @@ class FeedbackRepository {
           previousScore: item.previousScore,
           reliability: item.reliability,
           features: item.features,
-          summary: partCoaching != null && partCoaching.summary.isNotEmpty
+          summary: usePartComparison
+              ? partComparison
+              : partCoaching != null && partCoaching.summary.isNotEmpty
               ? partCoaching.summary
               : _jointSummary(item, status),
-          summarySource: partCoaching?.summary.isNotEmpty == true
+          // 비교 요약일 땐 출처 라벨을 숨긴다('')—이전 대비 사실이지 코칭이 아님.
+          summarySource: usePartComparison
+              ? ''
+              : partCoaching?.summary.isNotEmpty == true
               ? 'GPT 코칭 · 검토 완료'
               : '분석 결과 안내 · 기본 설명',
+          summaryFromGpt:
+              !usePartComparison && partCoaching?.summary.isNotEmpty == true,
           coachComment: _jointCoach(item, status),
           pointsTitle: status == JointStatus.limited
               ? '분석 안내'

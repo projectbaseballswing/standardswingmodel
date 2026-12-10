@@ -132,7 +132,7 @@ void main() {
       final f = await repoFor(r).fetchFeedback('short');
       for (final p in f.phases.where((x) => x.available)) {
         expect(p.guidanceLimited, isTrue);
-        expect(p.guidanceNotice, contains('2프레임'));
+        expect(p.guidanceNotice, contains('매우 짧게 측정'));
         expect(p.deviations, isEmpty);
         expect(p.coachTip, isEmpty);
         final raw = (r['phases']['phases'] as List).firstWhere(
@@ -159,7 +159,7 @@ void main() {
           'user_frames': [1, 3],
           'series': List.filled(20, 0),
         }, fps: 30),
-        contains('2프레임'),
+        contains('매우 짧게 측정'),
       );
       expect(
         feedbackPhaseSupportNotice({
