@@ -537,6 +537,8 @@ class OverallFeedback {
     this.scoreContributions = const [],
     this.comparisonNotice = '',
     this.hasPreviousRecord = false,
+    this.comparisonSummary = '',
+    this.priorityPartName = '',
   });
 
   /// 자세 차이의 부위별 상대 비중. 필드가 없는 과거 기록은 빈 목록.
@@ -548,6 +550,15 @@ class OverallFeedback {
   final String analysisId;
   final List<FeedbackEvidence> priorities, strengths;
   final String scoreExplanation, coachSource, summarySource;
+
+  /// 직전 스윙이 있을 때, 비교 점수 delta로 프론트에서 만든 규칙 기반 요약.
+  /// "지난번보다 전체 점수가 {소폭/크게} {올랐/내렸}어요. 특히 {부위} 점수가 …" 형태.
+  /// 비어 있으면(첫 스윙 등) 기존 summary(현재 스윙 요약)를 그대로 쓴다.
+  final String comparisonSummary;
+
+  /// 우선 개선점(첫 후보)이 속한 큰 부위 표시 이름(예: '왼쪽 팔', '몸통').
+  /// '세부 분석 정보'가 상세 피드백 화면의 큰 부위로 안내하는 데 쓴다. 없으면 ''.
+  final String priorityPartName;
   final CoachingReview coachingReview;
   bool get confirmedComposite =>
       modelVersion.startsWith('0.2') &&
@@ -555,6 +566,11 @@ class OverallFeedback {
       speedScore != null &&
       totalScore != null &&
       (postureScore! * .7 + speedScore! * .3 - totalScore!).abs() <= .11;
+
+  /// 종합 요약이 GPT 코칭에서 왔는지(아니면 규칙 기반 폴백). summarySource 라벨을
+  /// GPT 코칭일 때만 숨기는 데 쓴다. summary/summarySource 를 정하는 조건과 동일.
+  bool get summaryFromGpt =>
+      coaching != null && coaching!.overallSummary.isNotEmpty;
 
   /// 촬영/분석 시각.
   final DateTime recordedAt;

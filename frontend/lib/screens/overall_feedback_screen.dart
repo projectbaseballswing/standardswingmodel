@@ -576,7 +576,14 @@ class _ScoreCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              '${feedback.summarySource}\n${feedback.summary}',
+              // 직전 스윙이 있으면 '지난번 대비' 규칙 기반 요약을 라벨 없이 보여준다.
+              // 없으면: GPT 코칭일 땐 'GPT 코칭 · 검토 완료' 라벨을 숨기고 요약만,
+              // 규칙 기반 폴백일 땐 출처 라벨('분석 결과 안내 · 기본 설명')을 유지한다.
+              feedback.comparisonSummary.isNotEmpty
+                  ? feedback.comparisonSummary
+                  : feedback.summaryFromGpt
+                  ? feedback.summary
+                  : '${feedback.summarySource}\n${feedback.summary}',
               style: const TextStyle(
                 fontSize: 13,
                 height: 15 / 13,
@@ -1010,7 +1017,7 @@ class _CoachCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cf = feedback.coaching?.coachFeedback;
+    // final cf = feedback.coaching?.coachFeedback; // [주석처리] 아래 cf 섹션과 함께 숨김
     final first = feedback.priorities.firstOrNull;
     final strength = feedback.strengths.firstOrNull;
     return _Card(
@@ -1023,7 +1030,10 @@ class _CoachCard extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  feedback.coachSource,
+                  // GPT 코칭이면 'AI 코치의 한마디', 규칙 기반 폴백이면 출처 라벨 유지.
+                  feedback.coaching != null
+                      ? 'AI 코치의 한마디'
+                      : feedback.coachSource,
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
@@ -1040,18 +1050,27 @@ class _CoachCard extends StatelessWidget {
               icon: Icons.check_circle_outline,
               label: feedback.coaching == null
                   ? '잘한 점 · 기준과 가까운 구간'
-                  : '잘한 점 · 분석 결과 기본 설명',
-              text: feedback.coaching == null
-                  ? strength.observation
-                  : '${strength.observation}\n다른 구간에서는 결과가 달라질 수 있어요.',
+                  : '주요 강점',
+              text: strength.observation,
             ),
-          if (feedback.coaching != null)
+          if (feedback.coaching != null) ...[
             _CoachStep(
               icon: Icons.flag_outlined,
-              label: '가장 먼저 확인할 동작',
+              label: '우선 개선점',
               text: feedback.coachComment,
-            )
-          else if (first != null) ...[
+            ),
+            // 우선 개선점을 더 자세히 보려면 어느 관절/구간 화면을 보면 되는지 안내.
+            if (first != null)
+              _CoachStep(
+                icon: Icons.search,
+                label: '세부 분석 정보',
+                text:
+                    "더 자세히 보려면 '상세 피드백 보기'의 "
+                    "${feedback.priorityPartName.isEmpty ? first.name : '${feedback.priorityPartName} → ${first.name}'}, "
+                    "'구간별 피드백 보기'의 ${first.phaseName} 구간을 확인해 보세요.",
+                isLast: true,
+              ),
+          ] else if (first != null) ...[
             _CoachStep(
               icon: Icons.flag_outlined,
               label: '가장 먼저 확인할 동작',
@@ -1120,6 +1139,9 @@ class _CoachCard extends StatelessWidget {
               ),
           ] else
             Text(feedback.coachComment),
+          // [주석처리] 기준과의 차이/원인/교정/추천연습 섹션 — 요청으로 숨김.
+          // 되살리려면 아래 블록 주석을 해제하고 상단 `final cf = ...` 도 해제할 것.
+          /*
           if (cf != null) ...[
             _CoachStep(icon: Icons.search, label: '기준과의 차이', text: cf.problem),
             _CoachStep(
@@ -1139,6 +1161,7 @@ class _CoachCard extends StatelessWidget {
               isLast: true,
             ),
           ],
+          */
         ],
       ),
     );

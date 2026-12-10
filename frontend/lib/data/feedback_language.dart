@@ -61,9 +61,9 @@ String feedbackObservation(
           key == 'lead_ankle_x_from_hip') &&
       direction.startsWith('화면에서');
   if (explicitSubject) {
-    return '$phase 구간 평균에서는 ${direction.replaceFirst('화면에서 ', '화면상 ')}.';
+    return '$phase 구간 전반에서는 ${direction.replaceFirst('화면에서 ', '화면상 ')}.';
   }
-  return '$phase 구간 평균에서 '
+  return '$phase 구간 전반에서 '
       '${feedbackTopic(feedbackFeatureName(key, name))} $direction.';
 }
 
@@ -139,7 +139,7 @@ String feedbackMeasurementLimits(String key, {String? modelVersion}) {
           '어깨·팔꿈치·손목의 IMAGE 좌표와 축소된 추정 깊이로 계산한 각도입니다. 독립적인 실제 3D 측정값은 아닙니다.',
         _ => '해당 측정의 의미는 관절별 상세 설명에서 확인할 수 있습니다.',
       };
-  return '$specific 구간 평균은 동작 흐름의 요약이며 한순간의 목표 자세가 아닙니다. '
+  return '$specific 구간 전반의 값은 동작 흐름의 요약이며 한순간의 목표 자세가 아닙니다. '
       '신뢰도 medium/high는 교정의 타당성을 확인했다는 뜻이 아니며, 큰 각도 차이도 원본 확인이 필요합니다. '
       '먼저 확인할 항목은 신뢰도 조건을 통과한 구간별 표준화 차이의 크기로 고릅니다. 구간 가중치를 반영한 점수 영향도 순서나 전문적인 교정 우선순위는 아닙니다. '
       '화면상의 정상적인 움직임과 추정 좌표의 갑작스러운 이동은 구분해서 확인합니다. '

@@ -15,21 +15,11 @@ class CoachingStatusNote extends StatelessWidget {
     final notice = coaching == null && feedback.coachingReview.canDisplay
         ? '측정 근거가 충분하지 않아 기본 피드백을 제공해요.'
         : feedback.coachingReview.notice;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          notice,
-          key: const Key('coaching-review-notice'),
-          style: const TextStyle(fontSize: 11.5, color: AppColors.hint),
-        ),
-        if (coaching != null)
-          Text(
-            coaching.basisLabel,
-            key: const Key('coaching-comparison-basis'),
-            style: const TextStyle(fontSize: 11.5, color: AppColors.hint),
-          ),
-      ],
+    // 비교 기준 라벨('기준/이전 스윙과 비교한 코칭')은 노출하지 않는다(검토 상태만 표시).
+    return Text(
+      notice,
+      key: const Key('coaching-review-notice'),
+      style: const TextStyle(fontSize: 11.5, color: AppColors.hint),
     );
   }
 }
