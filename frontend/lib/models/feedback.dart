@@ -241,6 +241,7 @@ class PartAnalysis {
     required this.features,
     required this.summary,
     this.summarySource = '분석 결과 안내 · 기본 설명',
+    this.summaryFromGpt = false,
     required this.coachComment,
     required this.pointsTitle,
     this.pointsSource = '분석 결과 안내 · 기본 설명',
@@ -275,6 +276,10 @@ class PartAnalysis {
   /// 점수 박스 아래 색 상자 문구.
   final String summary;
   final String summarySource;
+
+  /// 부위 요약이 GPT 코칭에서 왔는지(아니면 규칙 기반 폴백).
+  /// GPT일 때만 'GPT 코칭 · 검토 완료' 출처 라벨을 숨기는 데 쓴다.
+  final bool summaryFromGpt;
 
   /// "AI 코치의 피드백" 본문.
   final String coachComment;
@@ -539,6 +544,7 @@ class OverallFeedback {
     this.hasPreviousRecord = false,
     this.comparisonSummary = '',
     this.priorityPartName = '',
+    this.partImprovementHints = const {},
   });
 
   /// 자세 차이의 부위별 상대 비중. 필드가 없는 과거 기록은 빈 목록.
@@ -559,6 +565,10 @@ class OverallFeedback {
   /// 우선 개선점(첫 후보)이 속한 큰 부위 표시 이름(예: '왼쪽 팔', '몸통').
   /// '세부 분석 정보'가 상세 피드백 화면의 큰 부위로 안내하는 데 쓴다. 없으면 ''.
   final String priorityPartName;
+
+  /// 부위 키 → 비교에서 가장 많이 기준에 가까워진/멀어진 세부 항목 힌트.
+  /// 관절별 분석의 부위 요약을 "특히 {항목}이 기준에 더 가까워졌습니다"로 만드는 데 쓴다.
+  final Map<String, ({String feature, bool improved})> partImprovementHints;
   final CoachingReview coachingReview;
   bool get confirmedComposite =>
       modelVersion.startsWith('0.2') &&

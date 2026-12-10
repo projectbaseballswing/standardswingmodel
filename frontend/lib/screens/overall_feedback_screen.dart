@@ -299,20 +299,6 @@ class _FeedbackBody extends StatelessWidget {
   /// 실제 이전 스윙과의 비교 여부에 따라 분류 카드를 만든다.
   List<Widget> _buildCategorySections(OverallFeedback f) {
     final sections = <_CategorySpec>[];
-    sections.add(
-      _CategorySpec(
-        title: '측정 확인 필요',
-        tone: _Tone.neutral,
-        limited: true,
-        items: f.items
-            .where(
-              (i) =>
-                  i.status(hasComparison: f.hasComparison) ==
-                  JointStatus.limited,
-            )
-            .toList(),
-      ),
-    );
     if (!f.hasComparison) {
       // 이전 스윙과 비교하지 않은 결과: 프로 기준 대비 level로 나눈다.
       sections.add(
@@ -373,6 +359,21 @@ class _FeedbackBody extends StatelessWidget {
         ),
       );
     }
+    // '측정 확인 필요'(참고용)는 항상 맨 아래에 둔다.
+    sections.add(
+      _CategorySpec(
+        title: '측정 확인 필요',
+        tone: _Tone.neutral,
+        limited: true,
+        items: f.items
+            .where(
+              (i) =>
+                  i.status(hasComparison: f.hasComparison) ==
+                  JointStatus.limited,
+            )
+            .toList(),
+      ),
+    );
 
     final widgets = <Widget>[];
     for (final spec in sections) {

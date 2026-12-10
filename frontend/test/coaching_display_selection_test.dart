@@ -68,13 +68,13 @@ void main() {
       expect(f.coaching?.basisLabel, '기준 스윙과 비교한 코칭');
       expect(f.previousTotalScore, 70);
       expect(f.coachingReview.canDisplay, isTrue);
-      expect(
-        repo
-            .buildPartAnalyses(f)
-            .firstWhere((p) => p.key == 'lead_arm')
-            .summarySource,
-        'GPT 코칭 · 검토 완료',
-      );
+      // 직전 스윙이 있으면 부위 요약은 규칙 기반 '이전 대비' 문장(라벨 숨김)이다.
+      // 승인되지 않은 비교 코칭 텍스트(HIDDEN)는 요약에 절대 노출되지 않는다.
+      final leadArm = repo
+          .buildPartAnalyses(f)
+          .firstWhere((p) => p.key == 'lead_arm');
+      expect(leadArm.summaryFromGpt, isFalse);
+      expect(leadArm.summary, isNot(contains('HIDDEN')));
       expect(f.summary, isNot(contains('HIDDEN')));
       body['result'].remove('coaching_review');
       body['result'].remove('coaching');
