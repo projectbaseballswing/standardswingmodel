@@ -91,7 +91,8 @@ class FeedbackRepository {
   String _comparisonNotice(Map<String, dynamic>? comparison) {
     if (comparison == null || comparison['has_previous'] == false) return '';
     if (comparison['comparable'] == true) {
-      return '같은 분석 기준의 이전 기록과 비교했어요. 촬영 조건 차이가 있어 점수 변화만으로 자세의 개선·악화를 단정하지 않아요.';
+      // 비교 성공 안내 문구는 노출하지 않는다(요약이 이미 '지난번 대비'를 설명).
+      return '';
     }
     if (comparison['comparison_reason'] == 'lookup_failed') {
       return '이전 기록을 불러오지 못해 이번 분석만 표시해요. 이전 기록의 상태는 확인되지 않았어요.';
@@ -104,6 +105,49 @@ class FeedbackRepository {
       _ => '동일한 모델·기준·점수 계산 방식인지 확인할 정보가 부족해',
     };
     return '이전 기록은 있지만 $reason 점수 증감 비교를 보류해요. 이번 분석은 그대로 확인할 수 있어요.';
+  }
+
+  /// 비교 점수(overall_delta·parts[].delta)로 "지난번 대비" 규칙 기반 요약을 만든다.
+  /// ① 전체 점수가 올랐/내렸/비슷한지 ② 올랐으면 가장 많이 오른 부위, 내렸으면 가장 많이
+  /// 내린 부위를 짚는다. LLM을 쓰지 않으며, 데이터가 부족하면 ''를 반환해 폴백한다.
+  String _buildComparisonSummary(
+    Map<String, dynamic> comparison,
+    Map<String, String> partNames,
+  ) {
+    final delta = _number(comparison['overall_delta']);
+    if (delta == null) return '';
+    const band = 1.0; // ±1점 이내는 '비슷'으로 본다.
+    if (delta.abs() <= band) return '지난번과 전체 점수가 비슷해요.';
+
+    final improved = delta > 0;
+    final magnitude = delta.abs() >= 5 ? '크게' : '소폭';
+    final first = improved
+        ? '지난번보다 전체 점수가 $magnitude 올랐어요.'
+        : '지난번보다 전체 점수가 $magnitude 내렸어요.';
+
+    // 올랐으면 delta 최대(가장 개선), 내렸으면 delta 최소(가장 악화)인 부위를 고른다.
+    String bestKey = '';
+    double? bestDelta;
+    for (final p in (comparison['parts'] as List?) ?? const []) {
+      if (p is! Map) continue;
+      final k = p['key'];
+      final d = _number(p['delta']);
+      if (k is! String || k.isEmpty || d == null) continue;
+      if (bestDelta == null || (improved ? d > bestDelta : d < bestDelta)) {
+        bestDelta = d;
+        bestKey = k;
+      }
+    }
+    final name = partNames[bestKey] ?? '';
+    // 부위 변화가 전체 방향과 같고 뚜렷할 때만 부위를 덧붙인다.
+    final hasPart = name.isNotEmpty &&
+        bestDelta != null &&
+        (improved ? bestDelta > band : bestDelta < -band);
+    if (!hasPart) return first;
+    final second = improved
+        ? ' 특히 $name 점수가 가장 많이 올랐어요.'
+        : ' 특히 $name 점수가 가장 많이 내렸어요.';
+    return '$first$second';
   }
 
   /// 서버 응답을 새 업로드와 과거 기록에 공통으로 사용하는 모델로 변환한다.
@@ -174,6 +218,26 @@ class FeedbackRepository {
         }
       }
     }
+
+    // 부위 key → 표시 이름 (group_scores 기준, 예: lead_arm→'왼쪽 팔'). 비교 요약과
+    // '세부 분석 정보' 안내에 공용으로 쓴다. 비교 응답 parts·evidence엔 이름이 없다.
+    final partNames = <String, String>{
+      for (final g in rawGroups)
+        if (g is Map && g['key'] is String && g['name'] is String)
+          g['key'] as String: g['name'] as String,
+    };
+
+    // 직전 스윙이 있으면 비교 점수(overall_delta·부위별 delta)로 규칙 기반 요약을 만든다.
+    // LLM 호출 없이 저장된 점수만으로 "지난번 대비" 한두 문장을 구성한다. 첫 스윙 등
+    // 비교 불가면 ''라서 아래 summary(현재 스윙 요약)가 그대로 쓰인다.
+    final comparisonSummary =
+        (comparable && reliableFeedback(reliability) && available && totalScore != null)
+        ? _buildComparisonSummary(comparison!, partNames)
+        : '';
+
+    // 우선 개선점(첫 후보)이 속한 큰 부위 이름 — '세부 분석 정보'가 상세 피드백 화면의
+    // 큰 부위(왼쪽 팔/몸통 등)로 안내하도록 쓴다. 없으면 ''.
+    final priorityPartName = partNames[guidance.issues.firstOrNull?.part] ?? '';
 
     // 부위별 세부 항목(피처)을 모은다.
     // 신뢰도 낮음(뒷팔 팔꿈치 등)과 미측정 세부 항목은 제외하되 부위 점수는 보존한다.
@@ -350,6 +414,8 @@ class FeedbackRepository {
       summarySource: coaching?.overallSummary.isNotEmpty == true
           ? coaching!.sourceLabel
           : '분석 결과 안내 · 기본 설명',
+      comparisonSummary: comparisonSummary,
+      priorityPartName: priorityPartName,
       items: items,
       coaching: coaching,
       scoreContributions: [
@@ -517,9 +583,7 @@ class FeedbackRepository {
       evidence: evidence,
       ruleComment: evidence == null
           ? '이 구간은 관절을 믿고 비교하기 어려워 교정 안내를 보류할게요.'
-          : evidence.isIssue
-          ? evidence.observation
-          : '${evidence.observation} 다른 구간에서는 결과가 달라질 수 있어요.',
+          : evidence.observation,
       contribution: _number(j['contribution']),
       measurementNotices: [
         for (final p in _rows(j['phases']))
@@ -891,7 +955,6 @@ class FeedbackRepository {
         .take(2);
     return [
       for (final f in strengths) f.evidence!.observation,
-      '다른 구간에서는 결과가 달라질 수 있어요.',
     ];
   }
 }

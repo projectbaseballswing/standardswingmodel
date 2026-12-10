@@ -248,9 +248,13 @@ void main() {
         find.byKey(const Key('coaching-review-notice')),
       );
       expect(find.text('검토가 완료된 GPT 코칭입니다.'), findsOneWidget);
+      expect(find.text('우선 개선점'), findsOneWidget);
       expect(find.text('SYNTHETIC APPROVED ACTION'), findsOneWidget);
-      expect(find.text('SYNTHETIC FIX'), findsOneWidget);
-      expect(find.text('SYNTHETIC DRILL'), findsOneWidget);
+      expect(find.text('세부 분석 정보'), findsOneWidget);
+      // 기준과의 차이/원인/교정/추천연습 섹션은 숨김(주석) 처리됨.
+      expect(find.text('SYNTHETIC PROBLEM'), findsNothing);
+      expect(find.text('SYNTHETIC FIX'), findsNothing);
+      expect(find.text('SYNTHETIC DRILL'), findsNothing);
       expect(find.text('선택적 연습'), findsNothing);
       expect(find.text('영상 확인 방법'), findsNothing);
       expect(

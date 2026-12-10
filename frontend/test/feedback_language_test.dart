@@ -56,9 +56,9 @@ void main() {
               phase,
               featureDirection(key, direction),
             );
-            expect(text, contains('$phase 구간 평균'));
+            expect(text, contains('$phase 구간 전반'));
             expect(text, isNot(contains('..')));
-            expect(text, isNot(contains('구간 평균의')));
+            expect(text, isNot(contains('구간 평균')));
             expect(text, isNot(contains('에서 화면에서')));
             expect(text, isNot(contains('보폭을 넓')));
           }
