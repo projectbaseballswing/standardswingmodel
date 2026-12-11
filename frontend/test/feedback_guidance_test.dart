@@ -100,7 +100,7 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.textContaining('원본 영상의 스트라이드'), findsOneWidget);
+      expect(find.textContaining('스윙 영상의 스트라이드'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -148,7 +148,7 @@ void main() {
       final arm = g.issues.where((e) => e.part == 'lead_arm').first;
       expect(arm.joint, 'hand_y_from_shoulder');
       expect(arm.phase, 'stride');
-      expect(arm.action, contains('원본'));
+      expect(arm.action, contains('스윙 영상'));
       expect(arm.action, contains('양손의 가운데와 양어깨의 가운데'));
       expect(arm.action, contains('손이 움직인 것인지 어깨 높이가 달라진 것인지'));
       expect(arm.action, isNot(contains('관절이 가려졌다면')));

@@ -1294,12 +1294,17 @@ class _CoachCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
-              Icon(Icons.auto_awesome, size: 16, color: Color(0xFF8A6BEA)),
-              SizedBox(width: 6),
+            children: [
+              const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF8A6BEA)),
+              const SizedBox(width: 6),
               Text(
-                '분석 결과 안내 · 기본 설명',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                part.coachFeedback != null
+                    ? 'AI 코치의 한마디'
+                    : '분석 결과 안내 · 기본 설명',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
@@ -1312,8 +1317,31 @@ class _CoachCard extends StatelessWidget {
               color: AppColors.subtitle,
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
+          if (part.coachFeedback case final cf?) ...[
+            // 부위의 문제/원인/교정/추천훈련 4단 (종합 'AI 코치의 한마디'와 같은 형식).
+            _PartCoachStep(
+              icon: Icons.search,
+              label: '무엇이 아쉬운지',
+              text: cf.problem,
+            ),
+            _PartCoachStep(
+              icon: Icons.help_outline,
+              label: '왜 그럴까요',
+              text: cf.cause,
+            ),
+            _PartCoachStep(
+              icon: Icons.build_outlined,
+              label: '이렇게 고쳐봐요',
+              text: cf.fix,
+            ),
+            _PartCoachStep(
+              icon: Icons.sports_baseball_outlined,
+              label: '추천 훈련',
+              text: cf.drill,
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -1373,10 +1401,60 @@ class _CoachCard extends StatelessWidget {
               ],
             ),
           ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// 부위 코치 4단(무엇이 아쉬운지/왜 그럴까요/이렇게 고쳐봐요/추천 훈련) 한 칸.
+class _PartCoachStep extends StatelessWidget {
+  const _PartCoachStep({
+    required this.icon,
+    required this.label,
+    required this.text,
+  });
+  final IconData icon;
+  final String label;
+  final String text;
+
+  static const _accent = Color(0xFF8A6BEA);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: _accent),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: _accent,
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 21, top: 3),
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.5,
+              color: AppColors.subtitle,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------

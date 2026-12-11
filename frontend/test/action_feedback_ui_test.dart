@@ -57,7 +57,7 @@ void main() {
       expect(find.text(first.practice!), findsNothing);
       expect(first.practice, contains('실제 균형 문제가 확인될 때만'));
       expect(first.practice, contains('다시 찍을 필요는 없어요'));
-      expect(first.action, contains('기준 영상은 제공되지 않아'));
+      expect(first.action, isNot(contains('기준 영상')));
       expect(find.text('인식 품질 확인'), findsNothing);
       expect(find.text('원본에서 먼저 확인'), findsNothing);
       expect(find.text('원본을 보는 방법'), findsNothing);
@@ -104,7 +104,7 @@ void main() {
       await tester.tap(details);
       await tester.pumpAndSettle();
       expect(find.text(first.action), findsOneWidget);
-      expect(first.action, contains('비교 가능한 기준 그래프나 기준 영상이 없어'));
+      expect(first.action, isNot(contains('기준 영상')));
       expect(first.action, isNot(contains('그래프에서 확인할 수 있어요')));
       expect(tester.takeException(), isNull);
     },

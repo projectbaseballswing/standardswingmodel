@@ -87,9 +87,10 @@ String feedbackObservationAction(
       '${feedbackFeatureName(key, name)}의 움직임을 살펴보세요. 안내가 준비되지 않은 항목은 위치를 임의로 바꾸지 마세요.',
   };
   final comparison = hasReferenceSeries
-      ? '기준과의 수치 차이는 관절별 분석 그래프에서 확인할 수 있어요. 기준 영상은 제공되지 않아 원본에서는 내 움직임을 살펴봐 주세요.'
-      : '비교 가능한 기준 그래프나 기준 영상이 없어, 원본만으로 기준 자세와의 차이를 직접 확인할 수는 없어요.';
-  return '기존 원본 영상의 $phase 구간을 처음·중간·끝 순서로 천천히 보세요. $focus $comparison';
+      ? '기준과의 수치 차이는 관절별 분석 그래프에서 확인할 수 있어요.'
+      : '';
+  final tail = comparison.isEmpty ? '' : ' $comparison';
+  return '스윙 영상의 $phase 구간을 천천히 보세요. $focus$tail';
 }
 
 /// A small, optional observation trial, never a diagnosis or a validated training effect.

@@ -246,11 +246,22 @@ class SpeedFeedback(BaseModel):
 # ----------------------------------------------------------------------
 # 분석 작업
 # ----------------------------------------------------------------------
+class CoachFeedback(BaseModel):
+    """'AI 코치의 한마디'를 문제→원인→교정→추천훈련 4단으로 펼친 것."""
+
+    problem: str = Field(description="무엇이 아쉬운지")
+    cause: str = Field(description="왜 그런지")
+    fix: str = Field(description="어떻게 고치면 되는지")
+    drill: str = Field(description="추천 훈련(드릴)")
+
+
 class PartCoaching(BaseModel):
     key: str = Field(description="부위 key (예: front_arm)")
     summary: str
     keep_points: List[str] = Field(default_factory=list)
     improve_points: List[str] = Field(default_factory=list)
+    # 이 부위의 4단 코칭. LLM 코칭일 때만, 옛 응답·폴백엔 없을 수 있다.
+    coach_feedback: Optional[CoachFeedback] = None
 
 
 class JointCoaching(BaseModel):
@@ -263,15 +274,6 @@ class PhaseCoaching(BaseModel):
     card_line: str = Field(description="구간 카드용 짧은 한 줄(상태 중심)")
     comment: str = Field(description="구간 상세 서술(수치·top_deviation 근거)")
     tip: str = Field(description="구간 개선 실천 팁 한 문장")
-
-
-class CoachFeedback(BaseModel):
-    """'AI 코치의 한마디'를 문제→원인→교정→추천훈련 4단으로 펼친 것."""
-
-    problem: str = Field(description="무엇이 아쉬운지")
-    cause: str = Field(description="왜 그런지")
-    fix: str = Field(description="어떻게 고치면 되는지")
-    drill: str = Field(description="추천 훈련(드릴)")
 
 
 class Coaching(BaseModel):
