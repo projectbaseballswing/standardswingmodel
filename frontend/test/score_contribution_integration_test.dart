@@ -80,6 +80,8 @@ void main() {
       expect(find.text('80%'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
+    // 점수 영향도 카드를 UI에서 숨김(주석처리). 되살리면 skip 제거.
+    skip: true,
   );
 
   testWidgets(

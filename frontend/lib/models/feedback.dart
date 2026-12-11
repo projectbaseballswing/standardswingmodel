@@ -243,6 +243,7 @@ class PartAnalysis {
     this.summarySource = '분석 결과 안내 · 기본 설명',
     this.summaryFromGpt = false,
     required this.coachComment,
+    this.coachFeedback,
     required this.pointsTitle,
     this.pointsSource = '분석 결과 안내 · 기본 설명',
     required this.points,
@@ -281,6 +282,9 @@ class PartAnalysis {
   /// GPT일 때만 'GPT 코칭 · 검토 완료' 출처 라벨을 숨기는 데 쓴다.
   final bool summaryFromGpt;
 
+  /// 이 부위의 문제/원인/교정/추천훈련 4단. 없으면 null(한 줄 코멘트로 폴백).
+  final CoachFeedback? coachFeedback;
+
   /// "AI 코치의 피드백" 본문.
   final String coachComment;
 
@@ -306,11 +310,15 @@ class PartCoaching {
     required this.summary,
     this.keepPoints = const [],
     this.improvePoints = const [],
+    this.coachFeedback,
   });
 
   final String summary;
   final List<String> keepPoints;
   final List<String> improvePoints;
+
+  /// 이 부위의 문제/원인/교정/추천훈련 4단. 없으면 null(옛 응답·폴백).
+  final CoachFeedback? coachFeedback;
 
   /// 유지/개선 포인트를 합친 목록. (개선 포인트를 먼저 보여준다)
   List<String> get points => [...improvePoints, ...keepPoints];

@@ -499,6 +499,7 @@ class FeedbackRepository {
         summary: (p['summary'] as String?) ?? '',
         keepPoints: _strings(p['keep_points']),
         improvePoints: _strings(p['improve_points']),
+        coachFeedback: _mapCoachFeedback(p['coach_feedback']),
       );
     }
 
@@ -973,6 +974,7 @@ class FeedbackRepository {
               : '분석 결과 안내 · 기본 설명',
           summaryFromGpt:
               !usePartComparison && partCoaching?.summary.isNotEmpty == true,
+          coachFeedback: partCoaching?.coachFeedback,
           coachComment: _jointCoach(item, status),
           pointsTitle: status == JointStatus.limited
               ? '분석 안내'

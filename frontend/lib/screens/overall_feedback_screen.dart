@@ -263,12 +263,16 @@ class _FeedbackBody extends StatelessWidget {
                     ),
                   ),
                 ],
+                // [주석처리] 점수 영향도 카드 — UI에서 숨김(요청). 되살리려면 주석 해제 +
+                // 아래 _ScoreContributionCard 클래스 주석도 해제.
+                /*
                 if (feedback.scoreContributions.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   _ScoreContributionCard(
                     contributions: feedback.scoreContributions,
                   ),
                 ],
+                */
                 const SizedBox(height: 12),
                 _CoachCard(feedback: feedback),
                 const SizedBox(height: 12),
@@ -660,6 +664,8 @@ const Color _gray = Color(0xFF8E8E93);
 // ---------------------------------------------------------------------------
 // 점수 영향도: 자세 계산의 표준화 차이 제곱합을 부위별로 나눈 상대 비중.
 // ---------------------------------------------------------------------------
+// [주석처리] 점수 영향도 카드 — UI에서 숨김(요청). 위 렌더링 블록과 함께 되살릴 것.
+/*
 class _ScoreContributionCard extends StatelessWidget {
   const _ScoreContributionCard({required this.contributions});
 
@@ -757,6 +763,7 @@ class _ScoreContributionCard extends StatelessWidget {
     );
   }
 }
+*/
 
 /// ▼9 / ▲8 같은 증감 배지.
 class _DeltaBadge extends StatelessWidget {

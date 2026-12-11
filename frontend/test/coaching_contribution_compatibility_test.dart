@@ -49,9 +49,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('score-evidence')), findsOneWidget);
-    expect(find.text('점수 영향도'), findsOneWidget);
-    expect(find.text('72%'), findsOneWidget);
-    expect(find.textContaining('종합점수가 몇 점 낮아졌다는 뜻은 아니에요'), findsOneWidget);
+    // 점수 영향도 카드는 UI에서 숨김(주석처리). 점수 산출 근거만 노출된다.
+    expect(find.text('점수 영향도'), findsNothing);
   });
 
   testWidgets('PR87 joint chart keeps independent denominator', (tester) async {

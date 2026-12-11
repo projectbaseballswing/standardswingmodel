@@ -60,7 +60,7 @@ void main() {
         'rear_elbow_angle',
       ]) {
         final action = feedbackObservationAction(key, key, '스윙');
-        expect(action, contains('처음·중간·끝'));
+        expect(action, contains('스윙 영상의 스윙 구간을 천천히 보세요'));
         expect(action, isNot(contains('가려졌')));
       }
       expect(
@@ -266,7 +266,9 @@ void main() {
         isTrue,
       );
       final noChart = feedbackObservationAction('hip_tilt', '', '스윙');
-      expect(noChart, contains('비교 가능한 기준 그래프나 기준 영상이 없어'));
+      // 짝 맞는 기준 데이터가 없으면 기준 그래프/영상을 언급하지 않는다.
+      expect(noChart, isNot(contains('관절별 분석 그래프')));
+      expect(noChart, isNot(contains('기준 영상')));
       final withChart = feedbackObservationAction(
         'hip_tilt',
         '',
@@ -274,7 +276,7 @@ void main() {
         hasReferenceSeries: true,
       );
       expect(withChart, contains('기준과의 수치 차이는 관절별 분석 그래프'));
-      expect(withChart, contains('기준 영상은 제공되지 않아'));
+      expect(withChart, isNot(contains('기준 영상')));
       expect(withChart, isNot(contains('원본에서 기준과의 차이')));
     },
   );
