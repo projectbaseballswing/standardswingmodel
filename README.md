@@ -20,7 +20,7 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 10. [API 요약](#api-요약)
 11. [테스트와 CI](#테스트와-ci)
 12. [한계와 다음 과제](#한계와-다음-과제)
-13. [상세 문서](#상세-문서)
+13. [팀원 소개](#팀원-소개)
 
 ---
 
@@ -34,28 +34,7 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 
 ## 시스템 구조
 
-```mermaid
-flowchart LR
-    subgraph App["[1] Mobile app · Flutter"]
-        A1[스윙 촬영·업로드]
-        A2[결과·피드백 화면]
-    end
-    subgraph Server["[2] Backend · FastAPI"]
-        B1[업로드 검증 · 작업 등록<br/>백그라운드 워커 1개]
-        B2[(Supabase Storage<br/>private bucket · 원본 영상)]
-        B3[(PostgreSQL · Supabase<br/>회원 · 분석 결과)]
-    end
-    subgraph Model["[3] AI analysis · Python"]
-        C1[YOLO 타자 검출<br/>MediaPipe 포즈 추정]
-        C2[LSTM 이벤트 검출<br/>기준 모델 비교]
-        C3[점수 · 피드백<br/>선택: LLM 코칭]
-    end
-    A1 -- multipart 업로드 --> B1
-    B1 -- 영상 저장 --> B2
-    B1 -- 분석 요청 --> C1 --> C2 --> C3
-    C3 -- 결과 저장 --> B3
-    B3 -- polling 조회 --> A2
-```
+![시스템 구조: 모바일 앱, 백엔드 서버, AI 분석 모델](docs/images/system-architecture.png)
 
 - 분석은 오래 걸리므로 `POST /api/analyses`는 작업만 등록하고 `202`를 돌려줍니다.
   앱은 `GET /api/analyses/{id}`를 polling 해서 결과를 받습니다.
@@ -116,10 +95,9 @@ flowchart LR
 
 스윙을 5개 이벤트로 나누고, 이벤트 사이를 4개 구간으로 봅니다.
 
-```
-앞발 들기 ──[스트라이드]── 착지 ──[트랜지션]── 스윙 시작 ──[스윙]── 임팩트 ──[팔로우]── 팔로우 끝
-foot_lift              foot_plant            swing_start          impact             follow_end
-```
+![스윙 이벤트 5개와 구간 4개](docs/images/swing-events-phases.png)
+
+그림의 '착지 후 준비'는 코드와 아래 점수 표에서 '트랜지션'으로 부릅니다.
 
 | 단계 | 내용 |
 |---|---|
@@ -345,13 +323,22 @@ cd frontend && flutter test --no-pub
 - 앞발 들기 검출은 LSTM으로 나아지지 않았습니다(69% → 67%).
 - 30fps에서 스윙 구간은 중앙값 4프레임이라, 짧은 구간의 템포는 수치만 보여주고 판정은 보류합니다.
 
-## 상세 문서
+## 팀원 소개
 
-| 주제 | 문서 |
-|---|---|
-| 백엔드 설정 · 인계 | [backend-setup](docs/backend-setup.md) · [backend-handoff](docs/backend-handoff.md) · [supabase-live-connection](docs/supabase-live-connection.md) |
-| 이벤트 모델 | [lstm-event-model](docs/lstm-event-model.md) |
-| 점수 가중치 | [scoring-phase-weights](docs/scoring-phase-weights.md) |
-| 3D 스윙 | [swing-3d-pipeline](docs/swing-3d-pipeline.md) · [swing-3d-integration](docs/swing-3d-integration.md) · [swing-3d-migration](docs/swing-3d-migration.md) |
-| 코칭 · 동의 | [coaching-review-lifecycle](docs/coaching-review-lifecycle.md) · [signup-coaching-consent](docs/signup-coaching-consent.md) |
-| 스윙 추이 · 영상 삭제 | [swing-trend-ui](docs/swing-trend-ui.md) · [original-video-delete](docs/original-video-delete.md) |
+팀 **도재정** · 컴퓨터공학과 졸업프로젝트 (AIML Application Project 2)
+
+- **오재은** [@3405000](https://github.com/3405000)
+  - LSTM Autoencoder 기반 스윙 구간 검출 모델 설계
+  - 백엔드 API 개발
+  - UI 디자인
+  - 시스템 안정성 검증
+- **김도현** [@Dorami-world](https://github.com/Dorami-world)
+  - 백엔드 기능 및 모듈 구현
+  - 모듈 간 연동 및 통합 테스트
+  - 시스템 통합 결과 검증
+- **이유정** [@yuzomi2](https://github.com/yuzomi2)
+  - 프론트엔드 구현
+  - LLM 기반 AI 코칭 기능 구현
+  - 사용자 피드백 설계 및 평가 분석
+
+공통: 사용자 피드백을 반영한 앱 기능·UI 개선, 전체 시스템 통합 및 최종 테스트
