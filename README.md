@@ -326,19 +326,20 @@ cd frontend && flutter test --no-pub
 ## 팀원 소개
 
 팀 **도재정** · 컴퓨터공학과 졸업프로젝트 (AIML Application Project 2)
+· 기간 2026.03.02 – 2026.11.25 · 지도교수 박준철 교수님
 
-- **오재은** [@3405000](https://github.com/3405000)
-  - v2.0 양방향 LSTM 기반 스윙 이벤트 검출 모델 설계
-  - 백엔드 API 개발
+- **오재은** (팀장) [@3405000](https://github.com/3405000)
+  - V2 기준 모델 설계
+  - YOLO 객체 감지
+  - 백엔드 API
   - UI 디자인
-  - 시스템 안정성 검증
 - **김도현** [@Dorami-world](https://github.com/Dorami-world)
-  - 백엔드 기능 및 모듈 구현
-  - 모듈 간 연동 및 통합 테스트
-  - 시스템 통합 결과 검증
+  - MediaPipe 스켈레톤
+  - DTW 기준 템플릿
+  - 백엔드
+  - 3D 스윙
 - **이유정** [@yuzomi2](https://github.com/yuzomi2)
-  - 프론트엔드 구현
-  - LLM 기반 AI 코칭 기능 구현
-  - 사용자 피드백 설계 및 평가 분석
-
-공통: 사용자 피드백을 반영한 앱 기능·UI 개선, 전체 시스템 통합 및 최종 테스트
+  - V1 기준 모델 설계
+  - 데이터 전처리
+  - 프론트엔드
+  - LLM 코칭
