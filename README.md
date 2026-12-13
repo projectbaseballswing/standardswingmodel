@@ -195,7 +195,7 @@ distance = sqrt( Σ_p w_p · Σ(z_p²) / Σ_p w_p · N_p )     # N_p = 그 구�
 
 ## v1.0 → v2.0: 왜 바꿨나
 
-| | v1.0 (model 0.1) | v2.0 (model 0.2) |
+| | v1.0 (1학기 · model 0.1) | v2.0 (2학기 최종 · model 0.2) |
 |---|---|---|
 | 정렬 | 임팩트 기준 80프레임 자르기 → DTW | **5개 이벤트로 4구간 분할**, 구간마다 20지점 |
 | 기준 | LSTM 오토인코더로 대표 스윙 1개 선택 | 프로 분포(평균·표준편차) |
@@ -328,7 +328,7 @@ cd frontend && flutter test --no-pub
 팀 **도재정** · 컴퓨터공학과 졸업프로젝트 (AIML Application Project 2)
 
 - **오재은** [@3405000](https://github.com/3405000)
-  - LSTM Autoencoder 기반 스윙 구간 검출 모델 설계
+  - v2.0 양방향 LSTM 기반 스윙 이벤트 검출 모델 설계
   - 백엔드 API 개발
   - UI 디자인
   - 시스템 안정성 검증
