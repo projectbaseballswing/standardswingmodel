@@ -52,6 +52,9 @@ class Settings:
     # gpt-6-luna: 코칭 생성은 짧은 구조화 JSON 이라 소형·고속 모델로 충분하다.
     # 한국어 뉘앙스가 아쉬우면 OPENAI_MODEL=gpt-6.1-terra 등으로 올린다.
     openai_model: str = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+    # 추론 강도(none/low/medium/high). 기본 'low': 모델 기본값은 보이지 않는 추론 토큰이 출력의
+    # 약 65%를 차지해 관절·구간 생성이 30초 안팎 걸렸다. low 는 약 12초. 빈 값이면 모델 기본값.
+    openai_reasoning_effort: str = os.getenv("OPENAI_REASONING_EFFORT", "low")
     # 코칭 범위: 'overall'(종합+부위) 또는 'full'(관절·구간까지). 기본은 full.
     # full 이면 1콜에 관절(joints)·구간(phases) 서술까지 함께 생성해 프론트가 소비한다.
     # 비용을 아끼려면 OPENAI_COACHING_SCOPE=overall 로 낮춘다.

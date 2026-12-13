@@ -255,3 +255,56 @@ def test_phase_input_carries_related_deviations_and_continuity():
     assert payload["phases"][0]["continued_from_previous_phase"] == []
     # 압축 입력에서도 근거 ID 참조로 손실 없이 왕복한다.
     assert expand_coaching_input(compact_coaching_input(payload)) == payload
+
+
+def test_spelling_fix_applies_to_nested_text_only():
+    from feedback.llm_coach import _fix_spelling
+
+    raw = {"phases": [{"key": "swing", "comment": "뒷쪽 엉덩이가 내려가요. 앞발을 내딛을 때", "tip": "내딛어 보세요"}], "n": 1}
+    fixed = _fix_spelling(raw)
+    assert fixed["phases"][0]["comment"] == "뒤쪽 엉덩이가 내려가요. 앞발을 내디딜 때"
+    assert fixed["phases"][0]["tip"] == "내디뎌 보세요"
+    assert fixed["phases"][0]["key"] == "swing" and fixed["n"] == 1
+    assert _fix_spelling("팔꿈치の 굽힘") == "팔꿈치의 굽힘"
+    assert _fix_spelling("자세가 이어진 때문일 수 있어요.") == "자세가 이어진 것 때문일 수 있어요."
+    # 이미 올바른 표현은 건드리지 않는다.
+    for ok in ("이어졌기 때문일 수 있어요.", "그 때문에", "이어진 것 때문일 수 있어요."):
+        assert _fix_spelling(ok) == ok
+
+
+def test_joint_flow_describes_reference_and_user_changes():
+    """기준 흐름은 코드가 몸의 말로 계산하고, 잡음 수준 차이는 같은 흐름으로 본다."""
+    from feedback.coaching_evidence import joint_flow
+    from feedback.reference_guide import JOINT_GUIDE
+
+    def row(phase, reference, user):
+        return {"phase": phase, "reference": reference, "user": user}
+
+    # 꼬임: 착지 후 준비에서 가장 커졌다가(값이 작아짐) 풀린다. 선수도 같은 흐름.
+    rows = [row("stride", -4.4, -1.4), row("transition", -8.8, -11.7),
+            row("swing", -1.4, -0.4), row("follow", 13.5, 12.7)]
+    flow = joint_flow("hip_shoulder_separation", "deg", rows)
+    guide = JOINT_GUIDE["hip_shoulder_separation"]
+    assert [s[3] for s in flow["steps"]] == ["same", "same", "same"]
+    assert flow["steps"][1][:3] == ["transition", "swing", guide["up"]]  # 꼬임이 풀림
+    assert flow["extremes"][guide["min"]] == "transition"
+    assert flow["extremes_differ"] == {}
+
+    # 같은 방향인데 선수가 훨씬 덜 열리면 less, 반대 방향이면 different(선수 변화 포함).
+    rows = [row("swing", 15.9, 10.9), row("follow", 53.1, 20.0)]
+    assert joint_flow("hip_turn", "deg", rows)["steps"][0][3] == "less"
+    rows = [row("swing", 1.6, 1.4), row("follow", 1.2, 1.6)]
+    step = joint_flow("lead_ankle_x_from_hip", "body", rows)["steps"][0]
+    assert step[3] == "different" and step[4] == JOINT_GUIDE["lead_ankle_x_from_hip"]["up"]
+    # 측정이 빠진 구간은 건너뛰어 잇지 않는다.
+    rows = [row("stride", 0.0, 0.0), row("swing", 1.0, 1.0)]
+    assert joint_flow("hand_y_from_shoulder", "body", rows)["steps"] == []
+
+
+def test_every_feature_has_a_guide_entry():
+    from feedback.coaching_evidence import FEATURE_PART
+    from feedback.reference_guide import JOINT_GUIDE
+
+    assert set(JOINT_GUIDE) == set(FEATURE_PART)
+    for entry in JOINT_GUIDE.values():
+        assert {"role", "up", "down", "max", "min"} <= set(entry)

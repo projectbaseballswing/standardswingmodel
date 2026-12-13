@@ -121,6 +121,7 @@ class JobManager:
         worker_id: str,
         openai_api_key: str = "",
         openai_model: str = "",
+        openai_reasoning_effort: str = "",
         coaching_scope: str = "overall",
         pose_storage_factory=None,
         coaching_enabled: bool = False,
@@ -132,6 +133,7 @@ class JobManager:
         # LLM(OpenAI) 코칭 문장. 키가 비어 있으면 호출하지 않고 프론트 규칙 기반 폴백을 둔다.
         self.openai_api_key = openai_api_key
         self.openai_model = openai_model
+        self.openai_reasoning_effort = openai_reasoning_effort
         self.coaching_scope = coaching_scope
         self.coaching_enabled = coaching_enabled is True
         # 사람 검토 없이 생성 후보를 즉시 자동 승인할지. 기본은 검토 게이트 유지.
@@ -325,6 +327,7 @@ class JobManager:
             try:
                 generate_coaching(
                     job.result, api_key=self.openai_api_key, model=self.openai_model,
+                    reasoning_effort=getattr(self, "openai_reasoning_effort", "") or None,
                     scope="overall", review_sink=sink,
                 )
             except Exception as error:
@@ -355,6 +358,7 @@ class JobManager:
         try:
             generate_extended_coaching(
                 job.result, api_key=self.openai_api_key, model=self.openai_model,
+                    reasoning_effort=getattr(self, "openai_reasoning_effort", "") or None,
                 review_sink=sink,
             )
         except Exception as error:

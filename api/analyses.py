@@ -63,6 +63,7 @@ async def lifespan(app: FastAPI):
         worker_id=settings.worker_id,
         openai_api_key=settings.openai_api_key,
         openai_model=settings.openai_model,
+        openai_reasoning_effort=settings.openai_reasoning_effort,
         coaching_scope=settings.coaching_scope,
         pose_storage_factory=lambda: create_storage(),
         coaching_enabled=settings.coaching_enabled,

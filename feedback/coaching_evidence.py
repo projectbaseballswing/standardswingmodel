@@ -20,6 +20,7 @@ FEATURE_PART={
  **{k:'torso' for k in ('torso_lean','shoulder_tilt','hip_tilt','shoulder_x_from_hip','shoulder_y_from_hip','shoulder_turn','hip_turn','hip_shoulder_separation')},
 }
 from feedback.report_contract import comparison_compatibility, measurement_semantics, phase_support_reason, report_version
+from feedback.reference_guide import JOINT_GUIDE
 
 UNMEASURED=['시선','머리 움직임','힘·근력·지면 반력','무게중심 위치','회전 시작 순서','배트 궤적','원인과 교정 효과']
 SEMANTICS={
@@ -124,6 +125,52 @@ def measured_range(v):
     if v['user']<0 or v['reference']<0 or abs(v['user']-v['reference']-v['diff'])>.151:return None
     return {k:v[k] for k in ('user','reference','diff')}
 
+PRIORITY_POLICY='3-A: explicit high/medium at overall/part/joint/phase, finite measurements; |z| descending, joint+phase tie break, unique joint. Not score contribution.'
+
+# 구간 사이 변화를 '변화'로 볼 최소 폭. 이보다 작으면 '거의 그대로'.
+FLOW_STEP_MIN={'deg':3.0,'body':0.1}
+
+def step_match(dr,du,step_min):
+    gap=2*step_min
+    if abs(dr-du)<gap:return 'same'
+    if dr*du>0 and abs(dr)>=step_min and abs(du)>=step_min:
+        return 'more' if abs(du)>abs(dr) else 'less'
+    return 'different'
+
+def joint_flow(key,unit,evidence_rows):
+    """기준과 선수 각각의 구간별 변화 흐름을 몸의 말로 계산한다(결정적, LLM 해석 없음).
+
+    인접한 측정 구간끼리만 비교한다(측정이 빠진 구간을 건너뛰어 잇지 않는다).
+    각 구간 이동의 match: same(같은 흐름) / more·less(같은 방향, 선수 변화가 더 큼·작음) /
+    different(방향이 반대이거나 한쪽만 변함). 문턱값 근처 잡음을 차이로 만들지 않도록 차이는
+    문턱값의 2배 이상일 때만 인정한다. 극값 구간도 선수 값 차이가 그보다 작으면 같다고 본다.
+    """
+    guide=JOINT_GUIDE[key];step_min=FLOW_STEP_MIN.get(unit,0.0)
+    by_phase={e['phase']:e for e in evidence_rows}
+    present=[p for p in PHASE_ORDER if p in by_phase]
+    def label(d):
+        return guide['up'] if d>=step_min else guide['down'] if d<=-step_min else '거의 그대로'
+    def extremes(side):
+        if len(present)<2:return {}
+        values={p:by_phase[p][side] for p in present}
+        hi=max(present,key=lambda p:values[p]);lo=min(present,key=lambda p:values[p])
+        if values[hi]-values[lo]<step_min:return {}
+        return {guide['max']:hi,guide['min']:lo}
+    steps=[]
+    for a,b in zip(PHASE_ORDER,PHASE_ORDER[1:]):
+        if a in by_phase and b in by_phase:
+            dr=by_phase[b]['reference']-by_phase[a]['reference'];du=by_phase[b]['user']-by_phase[a]['user']
+            m=step_match(dr,du,step_min)
+            # [시작 구간, 끝 구간, 기준 변화, match(, 선수 변화: different일 때만)] — 입력 토큰 절약용 짧은 형식
+            steps.append([a,b,label(dr),m]+([label(du)] if m=='different' else []))
+    ref_ext,user_ext=extremes('reference'),extremes('user')
+    differ={}
+    for name,p in ref_ext.items():
+        q=user_ext.get(name)
+        if q is not None and q!=p and abs(by_phase[q]['user']-by_phase[p]['user'])>=2*step_min:differ[name]=q
+    # extremes: 기준의 극값 구간. extremes_differ: 선수의 극값 구간이 다른 것만 {이름: 선수 구간}.
+    return {'steps':steps,'extremes':ref_ext,'extremes_differ':differ}
+
 def rank(observations,issue):
     found=[x for x in observations if (x['level']!='good')==issue]
     found.sort(key=lambda x:((-1 if issue else 1)*abs(x['z_score']),x['joint'],x['phase']))
@@ -169,6 +216,9 @@ def build_evidence_input(report,*,scope='overall',previous=None):
             value=number(j.get('contribution'))
             item['part_difference_share']=value if value is not None and 0<=value<=1 else None
         item['range_of_motion_diff']=item['range_of_motion']['diff'] if item['range_of_motion'] else None
+        if k in JOINT_GUIDE:
+            item['guide']=JOINT_GUIDE[k]['role']
+            item['flow']=joint_flow(k,item['unit'],ee)
         flat.append(item);parts[j['body_part']]['features'].append(item);observations.extend(ee)
     parts={k:p for k,p in parts.items() if p['features']}
     phase_lines=[]
@@ -197,7 +247,7 @@ def build_evidence_input(report,*,scope='overall',previous=None):
       'strengths':rank(observations,False)[:2],'observations':observations,'tempo_evidence':phase_lines,
       'allowed':{'parts':list(parts),'joints':[j['key'] for j in flat],'phases':[p['key'] for p in phase_lines]},
       'excluded':excluded,'not_measured':UNMEASURED.copy(),
-      'priority_policy':'3-A: explicit high/medium at overall/part/joint/phase, finite measurements; |z| descending, joint+phase tie break, unique joint. Not score contribution.',
+      'priority_policy':PRIORITY_POLICY,
       'comparison':{'available':False,'reason':'previous_report_not_provided'},
       'rotation_issues':[]}
     if 'score_contributions' in o:
