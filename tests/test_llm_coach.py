@@ -221,3 +221,37 @@ def test_generate_comparison_coaching_without_key_returns_none():
     assert generate_comparison_coaching(
         current, _worse_previous(current), api_key="", model="gpt-6-luna"
     ) is None
+
+
+def test_phase_input_carries_related_deviations_and_continuity():
+    """구간 코칭이 '수치 읊기'를 넘도록 보조 차이와 앞 구간 연결 근거를 함께 넘긴다."""
+    from feedback.coaching_compact import compact_coaching_input, expand_coaching_input
+    from feedback.coaching_evidence import PHASE_ORDER, RELATED_DEVIATIONS
+    from tests.test_report_contract import contract
+
+    report = _report()
+    report["analysis_contract"] = contract(report["model_version"])
+    payload = build_llm_input(report, scope="full")
+    issues = {(o["phase"], o["joint"]): o for o in payload["observations"] if o["level"] != "good"}
+    keys = [ph["key"] for ph in payload["phases"]]
+    assert any(ph["related_deviations"] for ph in payload["phases"])
+    for ph in payload["phases"]:
+        related = ph["related_deviations"]
+        assert len(related) <= RELATED_DEVIATIONS
+        assert all(o["phase"] == ph["key"] and o["level"] != "good" for o in related)
+        top = ph["top_deviation"]
+        if top is None:
+            assert related == [] and ph["continued_from_previous_phase"] == []
+            continue
+        # 보조 항목은 top 보다 크지 않고 top 과 다른 관절이다.
+        assert all(abs(o["z_score"]) <= abs(top["z_score"]) and o["joint"] != top["joint"] for o in related)
+        prev = ph["previous_phase"]
+        index = PHASE_ORDER.index(ph["key"])
+        assert prev is None or (prev in keys and PHASE_ORDER.index(prev) == index - 1)
+        shown = {o["joint"]: o for o in [top, *related]}
+        for joint in ph["continued_from_previous_phase"]:
+            assert joint in shown and prev is not None
+            assert issues[(prev, joint)]["direction"] == shown[joint]["direction"]
+    assert payload["phases"][0]["continued_from_previous_phase"] == []
+    # 압축 입력에서도 근거 ID 참조로 손실 없이 왕복한다.
+    assert expand_coaching_input(compact_coaching_input(payload)) == payload

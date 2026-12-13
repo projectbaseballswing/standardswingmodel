@@ -39,7 +39,9 @@ def compact_coaching_input(evidence):
     for part in source['parts']:part['features']=[j['key'] for j in part['features']]
     source['priority_candidates']=[ref(o) for o in source['priority_candidates']]
     source['strengths']=[ref(o) for o in source['strengths']]
-    for p in source['tempo_evidence']:p['top_deviation']=ref(p['top_deviation'])
+    for p in source['tempo_evidence']:
+        p['top_deviation']=ref(p['top_deviation'])
+        if 'related_deviations' in p:p['related_deviations']=[ref(o) for o in p['related_deviations']]
     full='joints' in source
     full_joint_order=[]
     if full:
@@ -50,7 +52,7 @@ def compact_coaching_input(evidence):
         source.pop('phases')
     original_contract=source.pop('contract')
     return {'contract':'coaching-evidence-compact-v1','original_contract':original_contract,'scope':'full' if full else 'overall',
-      'reading_guide':'joint_table은 관절 정의/신뢰도/임팩트/움직임폭. observations의 columns 순서대로 rows를 읽는다. joint+phase는 joints.{joint}.phases.{phase} 근거 ID이며 우선/강점/구간 참조가 이를 가리킨다. name/part/unit/reliability는 joint_table, 구간 이름/신뢰도는 tempo_evidence에서 상속. defaults는 모든 행에 적용. 수치를 생략한 것이 아니다.',
+      'reading_guide':'joint_table은 관절 정의/신뢰도/임팩트/움직임폭. observations의 columns 순서대로 rows를 읽는다. joint+phase는 joints.{joint}.phases.{phase} 근거 ID이며 우선/강점/구간 참조(top_deviation·related_deviations)가 이를 가리킨다. continued_from_previous_phase는 previous_phase에서도 같은 방향으로 벌어진 관절 key다. name/part/unit/reliability는 joint_table, 구간 이름/신뢰도는 tempo_evidence에서 상속. defaults는 모든 행에 적용. 수치를 생략한 것이 아니다.',
       'full_joint_order':full_joint_order,'evidence':source,'joint_table':joint_map,'observations':{'columns':columns,'defaults':defaults,'rows':table}}
 
 def expand_coaching_input(compact):
@@ -74,6 +76,7 @@ def expand_coaching_input(compact):
     source['strengths']=[deepcopy(lookup[i]) for i in source['strengths']]
     for p in source['tempo_evidence']:
         p['top_deviation']=deepcopy(lookup[p['top_deviation']]) if p['top_deviation'] else None
+        if 'related_deviations' in p:p['related_deviations']=[deepcopy(lookup[i]) for i in p['related_deviations']]
     source.update(contract=c['original_contract'],observations=observations)
     if c['scope']=='full':source.update(joints=[deepcopy(joints[k]) for k in c['full_joint_order']],phases=deepcopy(source['tempo_evidence']))
     return source

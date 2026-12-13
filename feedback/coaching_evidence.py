@@ -9,6 +9,9 @@ import math
 
 PARTS={'lead_arm','rear_arm','torso','lead_leg','rear_leg'}
 PHASES={'stride','transition','swing','follow'}
+PHASE_ORDER=('stride','transition','swing','follow')
+# 구간 코칭이 top_deviation 외에 함께 볼 caution/warning 항목 수.
+RELATED_DEVIATIONS=2
 # Model 0.2 feature contract, not names inferred from untrusted report strings.
 FEATURE_PART={
  'lead_elbow_angle':'lead_arm','hand_x_from_shoulder':'lead_arm','hand_y_from_shoulder':'lead_arm',
@@ -169,15 +172,26 @@ def build_evidence_input(report,*,scope='overall',previous=None):
         flat.append(item);parts[j['body_part']]['features'].append(item);observations.extend(ee)
     parts={k:p for k,p in parts.items() if p['features']}
     phase_lines=[]
+    def issues(phase):
+        return sorted([x for x in observations if x['phase']==phase and x['level']!='good'],key=lambda x:(-abs(x['z_score']),x['joint']))
     for k,p in good_phases.items():
-        relevant=sorted([x for x in observations if x['phase']==k and x['level']!='good'],key=lambda x:(-abs(x['z_score']),x['joint']))
+        relevant=issues(k)
+        # 바로 앞 구간(측정 유효할 때만)에서도 같은 관절이 같은 방향으로 caution/warning이면
+        # "앞 구간에서 이어진 차이"로 연결해 설명할 근거가 된다.
+        order=PHASE_ORDER.index(k);prev=PHASE_ORDER[order-1] if order>0 else None
+        prev_dir={x['joint']:x['direction'] for x in issues(prev)} if prev in good_phases else {}
+        shown=relevant[:1+RELATED_DEVIATIONS]
+        continued=[x['joint'] for x in shown if prev_dir.get(x['joint'])==x['direction']]
         u,ref=number(p.get('user_duration_ms')),number(p.get('reference_duration_ms'))
         valid_time=u is not None and ref is not None and u>0 and ref>0
         phase_lines.append({'key':k,'name':safe_text(p.get('name')),'score':score(p.get('score')),'reliability':p['reliability'],
           'user_duration_ms':u if valid_time else None,'reference_duration_ms':ref if valid_time else None,
           'tempo_level':p.get('tempo_level') if valid_time and p.get('tempo_level') in ('good','caution','warning') else None,
           'tempo_ratio':round(u/ref,3) if valid_time else None,
-          'top_deviation':relevant[0] if relevant else None})
+          'top_deviation':relevant[0] if relevant else None,
+          'related_deviations':relevant[1:1+RELATED_DEVIATIONS],
+          'previous_phase':prev if prev in good_phases else None,
+          'continued_from_previous_phase':continued})
     result={'contract':'coaching-evidence-v1','overall_score':score(o.get('score')),'reliability':o.get('reliability') if isinstance(o.get('reliability'),str) else None,
       'score_basis':score_basis(r),'parts':list(parts.values()),'priority_candidates':rank(observations,True)[:3],
       'strengths':rank(observations,False)[:2],'observations':observations,'tempo_evidence':phase_lines,
