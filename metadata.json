@@ -1513,7 +1513,7 @@
     },
 
     "키움_8_김혜성.mp4": {
-        "handedness": "left"
+        "handedness": "right"
     },
 
     "키움_9_이지영.mp4": {
@@ -3622,6 +3622,26 @@
                                                                                                                                                                                     
     "ssg_98_최준우.mp4": {
         "handedness": "left"
+    },
+
+    "LG_28_이재원.mp4": {
+        "handedness": "right"
+    },
+
+    "삼성_59_전병우.mp4": {
+        "handedness": "right"
+    },
+
+    "삼성_60_전병우.mp4": {
+        "handedness": "right"
+    },
+
+    "삼성_61_전병우.mp4": {
+        "handedness": "right"
+    },
+
+    "한화_86_노시환.mp4": {
+        "handedness": "right"
     }
 }
 
