@@ -293,3 +293,26 @@ def test_comparison_approval_bound_to_exact_previous_record(mock_client):
         old=db.get(Swing,previous_id);changed=copy.deepcopy(old.result);changed['overall']['score']=10;old.result=changed
     body=client.get(url).json();assert body['coaching'] is None
     assert body['coaching_review']['reason']=='stale_review_context'
+
+
+def _with_zero(r, value):
+    r = copy.deepcopy(r)
+    r['joints'][0]['zero_probe'] = [value, {'nested': value}]
+    return r
+
+
+def test_fingerprint_survives_jsonb_negative_zero_normalization():
+    # PostgreSQL JSONB stores -0.0 as 0, so the persisted report must hash the same.
+    in_memory, persisted = _with_zero(report(), -0.0), _with_zero(report(), 0.0)
+    assert json.dumps(in_memory) != json.dumps(persisted)
+    assert report_fingerprint(in_memory) == report_fingerprint(persisted)
+    assert report_fingerprint(_with_zero(report(), -0.5)) != report_fingerprint(_with_zero(report(), 0.5))
+
+
+def test_generation_failed_reason_not_masked_by_evidence_drift():
+    r = report(); ctx = context_for('a', 'u')
+    envelope = capture_review(r, {}, context=ctx, failure_reason='consent_required')
+    drifted = copy.deepcopy(r); drifted['overall']['score'] = 1.0
+    coaching, status = public_coaching(drifted, envelope, context=ctx)
+    assert coaching is None and status['reason'] == 'consent_required'
+    assert status['status'] == 'generation_failed' and not status['display_allowed']

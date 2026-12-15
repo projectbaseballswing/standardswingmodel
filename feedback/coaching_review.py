@@ -20,8 +20,23 @@ REPORT_FIELDS = ("model_version", "overall", "joints", "phases", "speed", "phase
 STATUSES = {"approved", "review_required", "blocked", "generation_failed"}
 
 
+def _canonical(value: Any) -> Any:
+    """PostgreSQL JSONB drops the sign of zero (-0.0 -> 0), so hash -0.0 as 0.0.
+
+    Without this, a report holding -0.0 hashes differently in memory and after
+    persistence, and the read/merge gates treat fresh evidence as stale.
+    """
+    if isinstance(value, float):
+        return 0.0 if value == 0.0 else value
+    if isinstance(value, dict):
+        return {k: _canonical(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    return value
+
+
 def digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+    return hashlib.sha256(json.dumps(_canonical(value), ensure_ascii=False, sort_keys=True,
                                     separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
@@ -216,12 +231,11 @@ def public_coaching(report: dict, envelope: Any, *, context: dict,
     state = envelope.get("status")
     if not isinstance(state, str) or state not in STATUSES:
         return None, _status("blocked", "invalid_review_state")
-    report_hash = report_fingerprint(report)
-    if report_hash is None or (previous is not None and report_fingerprint(previous) is None):
-        return None, _status("blocked", "invalid_review_evidence")
-    if envelope.get("context") != context or envelope.get("report_sha256") != report_hash:
+    if envelope.get("context") != context:
         return None, _status("review_required", "stale_review_context")
     if state == "generation_failed":
+        # No candidate text is exposed, so evidence drift cannot hide the real
+        # failure reason (e.g. consent_required) behind "awaiting review".
         validation = envelope.get("validation")
         reason = validation.get("reason") if isinstance(validation, dict) else None
         # Never expose provider details or infer an actual failure from old metadata.
@@ -231,6 +245,11 @@ def public_coaching(report: dict, envelope: Any, *, context: dict,
         ):
             reason = "not_generated"
         return None, _status(state, reason)
+    report_hash = report_fingerprint(report)
+    if report_hash is None or (previous is not None and report_fingerprint(previous) is None):
+        return None, _status("blocked", "invalid_review_evidence")
+    if envelope.get("report_sha256") != report_hash:
+        return None, _status("review_required", "stale_review_context")
     candidate = envelope.get("candidate")
     if not isinstance(candidate, dict):
         return None, _status("blocked", "missing_candidate")

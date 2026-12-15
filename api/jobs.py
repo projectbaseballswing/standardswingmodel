@@ -381,7 +381,10 @@ class JobManager:
                 return
             fingerprint = report_fingerprint(row.result)
             if fingerprint is None or fingerprint != envelope.get("report_sha256"):
-                return  # A newer analysis revision must be reviewed independently.
+                # A newer analysis revision must be reviewed independently.
+                logger.warning("extended coaching discarded for %s: report fingerprint changed",
+                               job.analysis_id)
+                return
             merged = dict(row.result)
             merged["coaching"] = None
             merged[PRIVATE_KEY] = envelope
