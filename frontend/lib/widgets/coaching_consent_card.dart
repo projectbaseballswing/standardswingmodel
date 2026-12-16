@@ -4,11 +4,12 @@ import '../api/auth_api.dart';
 import '../data/session.dart';
 import '../theme/app_theme.dart';
 
+// 이용 조건 안내문. 의미는 안내문 버전(AuthApi.coachingConsentVersion)과 같고 문체만 격식체.
 const coachingConsentDisclosure =
-    '스윙 점수와 관절·구간 측정값, 측정 신뢰도 등 분석 요약을 OpenAI에 보내 코칭 문장을 생성해요.\n\n'
-    '원본 영상과 가입 정보(아이디·이메일·닉네임·비밀번호)는 코칭 요청에 포함하지 않아요.\n\n'
-    '동의하지 않아도 기본 피드백을 이용할 수 있어요. 동의해도 GPT 코칭이 바로 제공되는 것은 아니에요. '
-    '생성 기능이 제공되고 검토가 완료된 경우에만 표시해요.';
+    '스윙 점수, 관절·구간 측정값, 측정 신뢰도 등 분석 요약을 OpenAI에 전송하여 코칭 문장을 생성합니다.\n\n'
+    '원본 영상과 가입 정보(아이디·이메일·닉네임·비밀번호)는 코칭 요청에 포함하지 않습니다.\n\n'
+    '동의하지 않아도 기본 피드백을 이용할 수 있습니다. 동의하더라도 GPT 코칭이 즉시 제공되지는 않습니다. '
+    '생성 기능이 제공되고 검토가 완료된 경우에만 표시합니다.';
 
 class CoachingConsentCard extends StatefulWidget {
   const CoachingConsentCard({super.key, required this.api});

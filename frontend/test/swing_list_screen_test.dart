@@ -122,7 +122,7 @@ void main() {
       pending.complete(listing([]));
       await tester.pumpAndSettle();
       expect(find.text('이번 달의 스윙 기록이 없습니다.'), findsOneWidget);
-      expect(find.text('${now.month}월 ${now.day}일'), findsOneWidget);
+      expect(find.textContaining('${now.month}월 ${now.day}일 ('), findsOneWidget);
     },
   );
 
@@ -142,11 +142,11 @@ void main() {
       final previous = DateTime(now.year, now.month - 1);
       expect(requests.last.url.queryParameters['year'], '${previous.year}');
       expect(requests.last.url.queryParameters['month'], '${previous.month}');
-      expect(find.text('${previous.month}월 1일'), findsOneWidget);
+      expect(find.textContaining('${previous.month}월 1일 ('), findsOneWidget);
       await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
       await tester.pumpAndSettle();
       expect(requests.length, 3);
-      expect(find.text('${now.month}월 ${now.day}일'), findsOneWidget);
+      expect(find.textContaining('${now.month}월 ${now.day}일 ('), findsOneWidget);
     },
   );
 
@@ -185,7 +185,7 @@ void main() {
       );
       await showList(tester, repository);
       await tester.pumpAndSettle();
-      expect(find.text('${now.month}월 6일'), findsOneWidget);
+      expect(find.textContaining('${now.month}월 6일 ('), findsOneWidget);
       expect(find.text('16시 30분'), findsOneWidget);
       expect(find.text('9시 5분'), findsNothing);
       expect(find.text('완료 · 77.3점'), findsOneWidget);
@@ -290,7 +290,7 @@ void main() {
         }
         responses[0].complete(listing([]));
         await tester.pumpAndSettle();
-        expect(find.text('${latest.month}월 4일'), findsOneWidget);
+        expect(find.textContaining('${latest.month}월 4일 ('), findsOneWidget);
         expect(find.text('완료 · 88.8점'), findsOneWidget);
         expect(find.text('완료 · 11.1점'), findsNothing);
         expect(find.text('다시 시도'), findsNothing);
@@ -403,4 +403,48 @@ void main() {
       expect(find.text('완료 · 91.2점'), findsOneWidget);
     },
   );
+
+  testWidgets('month list mode shows this month newest first and toggles back', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final early = DateTime(now.year, now.month, 1, 9);
+    final late = DateTime(now.year, now.month, 1, 18);
+    final repository = repositoryWith(
+      (_) async => listing([record(early, score: 61.0), record(late, score: 88.4)]),
+    );
+    await showList(tester, repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('목록으로 보기'));
+    await tester.pumpAndSettle();
+    final newer = tester.getTopLeft(find.textContaining('88.4점'));
+    final older = tester.getTopLeft(find.textContaining('61.0점'));
+    expect(newer.dy, lessThan(older.dy));
+    await tester.tap(find.byTooltip('달력으로 보기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('목록으로 보기'), findsOneWidget);
+  });
+
+  testWidgets('scrolling a long day collapses the calendar into a bar that re-expands', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    final repository = repositoryWith(
+      (_) async => listing([
+        for (var i = 0; i < 12; i++)
+          record(day.add(Duration(minutes: i * 30)), score: 70.0 + i),
+      ]),
+    );
+    await showList(tester, repository, size: const Size(430, 700));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendar-collapsed-bar')), findsNothing);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendar-collapsed-bar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('calendar-collapsed-bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendar-collapsed-bar')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

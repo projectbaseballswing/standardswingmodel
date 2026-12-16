@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +44,9 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
   late DateTime _month;
   DateTime? _selectedDay;
 
+  /// true 면 달력 대신 이번 달 기록을 최신순 목록으로 보여준다.
+  bool _monthListMode = false;
+
   // 우측 상단 프로필 아바타 hover 상태(웹/데스크톱에서 마우스 올렸을 때).
 
   @override
@@ -77,6 +82,7 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
 
   @override
   void dispose() {
+    _calendarScroll.dispose();
     swingRouteObserver.unsubscribe(this);
     if (widget.repository == null) _repository.dispose();
     if (widget.videoApi == null) _videoApi.dispose();
@@ -238,28 +244,224 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    final selected = _selectedDay ?? DateTime.now();
-    final daySwings = _swingsOn(selected);
-
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _header(),
-              const SizedBox(height: 16),
-              // 달력을 좌우로 밀면 이전/다음 달로 넘어간다.
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragEnd: _onCalendarSwipe,
-                child: _calendar(),
-              ),
-              _listContent(selected, daySwings),
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _header(),
+            const SizedBox(height: 12),
+            Expanded(child: _monthListMode ? _monthList() : _calendarView()),
+          ],
         ),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 달력 보기: 달력(접히는 머리) + 선택한 날의 기록 목록(세로 스크롤).
+  // 목록을 올리면 달력이 위로 밀려 '12월 15일 · 달력' 바로 접히고, 바를 누르면 다시 펼쳐진다.
+  // ---------------------------------------------------------------------------
+  Widget _calendarView() {
+    final selected = _selectedDay ?? DateTime.now();
+    final daySwings = _swingsOn(selected);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final calendarHeight = _calendarHeight(box.maxWidth);
+        return CustomScrollView(
+          key: const PageStorageKey('swing-calendar-scroll'),
+          controller: _calendarScroll,
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _CollapsingCalendarDelegate(
+                expandedHeight: calendarHeight,
+                collapsedHeight: _collapsedBarHeight,
+                calendar: GestureDetector(
+                  // 달력을 좌우로 밀면 이전/다음 달로 넘어간다.
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragEnd: _onCalendarSwipe,
+                  child: _calendar(),
+                ),
+                bar: _collapsedBar(selected),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(
+                  _dayTitle(selected),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            if (_loading || _error != null)
+              SliverToBoxAdapter(child: _listContent(selected, daySwings))
+            else if (daySwings.isEmpty)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 140,
+                  child: Center(
+                    child: Text(
+                      _swings.isEmpty
+                          ? '이번 달의 스윙 기록이 없습니다.'
+                          : '이 날 촬영한 스윙이 없습니다.',
+                      style: const TextStyle(color: AppColors.hint),
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverList.separated(
+                itemCount: daySwings.length,
+                separatorBuilder: (_, _) => const Padding(
+                  padding: EdgeInsets.only(left: 96),
+                  child: Divider(height: 0.5),
+                ),
+                itemBuilder: (_, i) => _swingRow(daySwings[i]),
+              ),
+            // 기록이 몇 개 없어도 끝까지 올리면 달력이 바로 접히도록 아래 여백을 채운다.
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: daySwings.isEmpty || _loading || _error != null
+                    ? 32
+                    : math.max(
+                        32,
+                        box.maxHeight -
+                            _collapsedBarHeight -
+                            _dayTitleHeight -
+                            daySwings.length * _rowHeight,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // 아래 여백 계산용 대략 높이(제목 줄, 기록 한 줄).
+  static const double _dayTitleHeight = 46;
+  static const double _rowHeight = _thumbHeight + 20 + 0.5;
+
+  static const double _collapsedBarHeight = 48;
+  final _calendarScroll = ScrollController();
+
+  /// 달력 전체 높이(요일 줄 + 주 수만큼의 칸과 구분선). [_calendar] 의 배치와 같다.
+  double _calendarHeight(double width) {
+    final cellWidth =
+        (width - _calendarMargin * 2 - _cellInset * 2 - _cellGap * 6) / 7;
+    final cellHeight = cellWidth * _cellAspect;
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final leadingBlank = DateTime(_month.year, _month.month, 1).weekday % 7;
+    final rows = ((leadingBlank + daysInMonth) / 7).ceil();
+    return 20 + 3 + 1 + rows * (cellHeight + 8 + 1);
+  }
+
+  // 접힌 달력 바. 누르면 달력이 다시 펼쳐진다.
+  Widget _collapsedBar(DateTime selected) {
+    return GestureDetector(
+      key: const Key('calendar-collapsed-bar'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _calendarScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            bottom: BorderSide(color: AppColors.separator, width: 0.5),
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(CupertinoIcons.calendar, size: 18, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Text(
+              _dayTitle(selected),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const Spacer(),
+            const Text(
+              '달력',
+              style: TextStyle(fontSize: 14, color: AppColors.primary),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              CupertinoIcons.chevron_down,
+              size: 14,
+              color: AppColors.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const _weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
+  String _dayTitle(DateTime d) =>
+      '${d.month}월 ${d.day}일 (${_weekdayNames[d.weekday - 1]})';
+
+  // ---------------------------------------------------------------------------
+  // 목록 보기: 이번 달 기록을 날짜별로 묶어 최신순으로.
+  // ---------------------------------------------------------------------------
+  Widget _monthList() {
+    if (_loading || _error != null) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: _listContent(_selectedDay ?? DateTime.now(), const []),
+      );
+    }
+    final sorted = [..._swings]
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    if (sorted.isEmpty) {
+      return const Center(
+        child: Text(
+          '이번 달의 스윙 기록이 없습니다.',
+          style: TextStyle(color: AppColors.hint),
+        ),
+      );
+    }
+    final children = <Widget>[];
+    DateTime? day;
+    for (final swing in sorted) {
+      final local = swing.recordedAt.toLocal();
+      final d = DateTime(local.year, local.month, local.day);
+      if (day != d) {
+        day = d;
+        children.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, children.isEmpty ? 4 : 20, 20, 4),
+            child: Text(
+              _dayTitle(d),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.hint,
+              ),
+            ),
+          ),
+        );
+      } else {
+        children.add(
+          const Padding(
+            padding: EdgeInsets.only(left: 96),
+            child: Divider(height: 0.5),
+          ),
+        );
+      }
+      children.add(_swingRow(swing));
+    }
+    return ListView(
+      key: const PageStorageKey('swing-month-list'),
+      padding: const EdgeInsets.only(bottom: 32),
+      children: children,
     );
   }
 
@@ -284,7 +486,7 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
         ),
       );
     }
-    return _daySection(selected, daySwings);
+    return const SizedBox.shrink();
   }
 
   // 상단: iOS 큰 제목("N월") + 이전/다음 달 + 촬영(+) 버튼.
@@ -327,6 +529,15 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
             tooltip: '다음 달',
           ),
           const Spacer(),
+          _compactIcon(
+            _monthListMode
+                ? CupertinoIcons.calendar
+                : CupertinoIcons.list_bullet,
+            () => setState(() => _monthListMode = !_monthListMode),
+            24,
+            tooltip: _monthListMode ? '달력으로 보기' : '목록으로 보기',
+          ),
+          const SizedBox(width: 6),
           _compactIcon(CupertinoIcons.add, _openCamera, 28, tooltip: '스윙 촬영'),
         ],
       ),
@@ -525,168 +736,121 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
   // 썸네일이 없는 스윙 날짜의 배경.
   static const Color _noThumbnailColor = Color(0xFFEDEEF0);
 
-  // 하단: 선택한 날짜 + 그날 스윙 썸네일 가로 목록.
-  Widget _daySection(DateTime day, List<Swing> daySwings) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 13, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 14),
-            child: Text(
-              '${day.month}월 ${day.day}일',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 13),
-          SizedBox(
-            height: _thumbHeight + _thumbLabelsHeight,
-            child: daySwings.isEmpty
-                ? Center(
-                    child: Text(
-                      _swings.isEmpty
-                          ? '이번 달의 스윙 기록이 없습니다.'
-                          : '이 날 촬영한 스윙이 없습니다.',
-                      style: TextStyle(color: AppColors.hint),
-                    ),
-                  )
-                : ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 31),
-                    itemCount: daySwings.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: 20),
-                    itemBuilder: (context, index) =>
-                        _swingThumb(daySwings[index]),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 하단 썸네일도 5:7.
-  static const double _thumbWidth = 100;
+  // 목록 한 줄의 썸네일(5:7).
+  static const double _thumbWidth = 56;
   static const double _thumbHeight = _thumbWidth * _cellAspect;
-  // 썸네일 아래 간격 5 + 시각(15px, 줄높이 1.3) + 상태(12px, 줄높이 1.3) + 여유.
-  static const double _thumbLabelsHeight = 5 + 15 * 1.3 + 12 * 1.3 + 8;
 
-  Widget _swingThumb(Swing swing) {
-    return GestureDetector(
+  /// 기록 한 줄: 썸네일 · 시각 · 상태/점수 · 더보기(⋮). 누르면 종합 피드백을 연다.
+  Widget _swingRow(Swing swing) {
+    final videoGone =
+        swing.videoStatus == 'deleted' || swing.videoStatus == 'deleting';
+    return InkWell(
+      key: ValueKey('swing-row-${swing.analysisId}'),
       onTap: () => _openFeedback(swing),
-      child: SizedBox(
-        width: _thumbWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 4, 10),
+        child: Row(
           children: [
-            Stack(
-              children: [
-                Container(
-                  width: _thumbWidth,
-                  height: _thumbHeight,
-                  // iOS 사진 앱처럼 모서리를 둥글게 자른다.
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppColors.fieldFill,
-                    borderRadius: BorderRadius.circular(10),
+            Container(
+              width: _thumbWidth,
+              height: _thumbHeight,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.fieldFill,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: videoGone
+                  ? const Icon(
+                      Icons.videocam_off_outlined,
+                      color: AppColors.hint,
+                      size: 22,
+                    )
+                  : swing.thumbnailUrl == null
+                  ? _thumbnailPlaceholder()
+                  : Image.network(
+                      swing.thumbnailUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          _thumbnailPlaceholder(),
+                    ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    swing.timeLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  child:
-                      swing.videoStatus == 'deleted' ||
-                          swing.videoStatus == 'deleting'
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.videocam_off_outlined,
-                                color: AppColors.hint,
-                                size: 30,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                swing.videoStatus == 'deleted'
-                                    ? '원본 삭제됨'
-                                    : '삭제 재시도 필요',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.hint,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : swing.thumbnailUrl == null
-                      ? _thumbnailPlaceholder()
-                      : Image.network(
-                          swing.thumbnailUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              _thumbnailPlaceholder(),
-                        ),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: _deletingVideoIds.contains(swing.analysisId)
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator.adaptive(
-                              strokeWidth: 2,
-                              semanticsLabel: '원본 영상 삭제 처리 중',
-                            ),
-                          ),
-                        )
-                      : PopupMenuButton<String>(
-                          enabled: !_busyVideoIds.contains(swing.analysisId),
-                          key: ValueKey('video-menu-${swing.analysisId}'),
-                          tooltip: '스윙 기록 더보기',
-                          icon: const Icon(
-                            Icons.more_vert,
-                            color: AppColors.gray600,
-                          ),
-                          onOpened: () => _videoMenuOpen = true,
-                          onCanceled: () => _videoMenuOpen = false,
-                          onSelected: (_) {
-                            _videoMenuOpen = false;
-                            _deleteOriginal(swing);
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'delete',
-                              enabled: swing.canDeleteVideo,
-                              child: Text(
-                                swing.videoStatus == 'deleted'
-                                    ? '원본 영상 삭제됨'
-                                    : swing.videoStatus == 'deleting'
-                                    ? '원본 영상 삭제 재시도'
-                                    : '원본 영상 삭제',
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              swing.timeLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, height: 1.3),
-            ),
-            Text(
-              _statusLabel(swing),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.3,
-                color: AppColors.hint,
+                  const SizedBox(height: 2),
+                  Text(
+                    _statusLabel(swing),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.hint,
+                    ),
+                  ),
+                  if (videoGone)
+                    Text(
+                      swing.videoStatus == 'deleted'
+                          ? '원본 삭제됨'
+                          : '삭제 재시도 필요',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.hint,
+                      ),
+                    ),
+                ],
               ),
             ),
+            if (_deletingVideoIds.contains(swing.analysisId))
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator.adaptive(
+                    strokeWidth: 2,
+                    semanticsLabel: '원본 영상 삭제 처리 중',
+                  ),
+                ),
+              )
+            else
+              PopupMenuButton<String>(
+                enabled: !_busyVideoIds.contains(swing.analysisId),
+                key: ValueKey('video-menu-${swing.analysisId}'),
+                tooltip: '스윙 기록 더보기',
+                icon: const Icon(
+                  CupertinoIcons.ellipsis,
+                  color: AppColors.hint,
+                ),
+                onOpened: () => _videoMenuOpen = true,
+                onCanceled: () => _videoMenuOpen = false,
+                onSelected: (_) {
+                  _videoMenuOpen = false;
+                  _deleteOriginal(swing);
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'delete',
+                    enabled: swing.canDeleteVideo,
+                    child: Text(
+                      swing.videoStatus == 'deleted'
+                          ? '원본 영상 삭제됨'
+                          : swing.videoStatus == 'deleting'
+                          ? '원본 영상 삭제 재시도'
+                          : '원본 영상 삭제',
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -709,4 +873,71 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
 
   // 스윙 촬영 화면으로 이동.
   void _openCamera() => context.push('/swings/camera');
+}
+
+/// 목록을 올리면 위로 밀려 접히는 달력. 다 접히면 [bar] 만 남는다.
+class _CollapsingCalendarDelegate extends SliverPersistentHeaderDelegate {
+  _CollapsingCalendarDelegate({
+    required this.expandedHeight,
+    required this.collapsedHeight,
+    required this.calendar,
+    required this.bar,
+  });
+
+  final double expandedHeight;
+  final double collapsedHeight;
+  final Widget calendar;
+  final Widget bar;
+
+  @override
+  double get maxExtent => expandedHeight;
+
+  @override
+  double get minExtent => collapsedHeight;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final range = maxExtent - minExtent;
+    final progress = range <= 0 ? 0.0 : (shrinkOffset / range).clamp(0.0, 1.0);
+    return ClipRect(
+      child: ColoredBox(
+        color: Colors.white,
+        child: Stack(
+          children: [
+            // 달력은 접히는 만큼 위로 밀려 올라간다(다 접히면 그리지 않는다).
+            if (progress < 0.9)
+              Positioned(
+                top: -shrinkOffset,
+                left: 0,
+                right: 0,
+                height: expandedHeight,
+                child: calendar,
+              ),
+            // 거의 다 접히면 바가 나타난다(짧게 페이드 인).
+            if (progress >= 0.9)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: collapsedHeight,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 150),
+                  builder: (context, t, child) =>
+                      Opacity(opacity: t, child: child),
+                  child: bar,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_CollapsingCalendarDelegate old) => true;
 }

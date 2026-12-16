@@ -775,9 +775,6 @@ class _ScoreCard extends StatelessWidget {
                     label: '자세',
                     weight: feedback.confirmedComposite ? '70%' : '',
                     score: feedback.postureScore,
-                    note: feedback.postureCapped
-                        ? '상한 40점 적용 · 몸통 회전 부족'
-                        : '프로 선수 자세와 얼마나 비슷한지',
                     capped: feedback.postureCapped,
                   ),
                 ),
@@ -787,7 +784,6 @@ class _ScoreCard extends StatelessWidget {
                     label: '속도',
                     weight: feedback.confirmedComposite ? '30%' : '',
                     score: feedback.speedScore,
-                    note: '스윙 시점의 최대 손 속도',
                   ),
                 ),
               ],
@@ -805,14 +801,12 @@ class _SubScore extends StatelessWidget {
     required this.label,
     required this.weight,
     required this.score,
-    required this.note,
     this.capped = false,
   });
 
   final String label;
   final String weight;
   final double? score;
-  final String note;
   final bool capped;
 
   @override
@@ -838,15 +832,6 @@ class _SubScore extends StatelessWidget {
               height: 1.1,
               fontWeight: FontWeight.w800,
               color: capped ? AppColors.primary : AppColors.subtitle,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            score == null ? '측정하지 못했어요' : note,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.35,
-              color: capped ? const Color(0xFFC0514F) : AppColors.hint,
             ),
           ),
         ],
