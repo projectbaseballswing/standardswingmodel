@@ -103,6 +103,9 @@ void main() {
         250,
       );
       expect(find.text('72%'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('score-contribution-info')));
+      await tester.tap(find.byKey(const Key('score-contribution-info')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('종합 화면의 부위별 비중과는 비교 범위가 달라요'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

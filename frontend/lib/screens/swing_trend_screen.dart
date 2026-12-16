@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,7 +7,6 @@ import '../data/session.dart';
 import '../data/swing_repository.dart';
 import '../models/swing.dart';
 import '../models/swing_trend.dart';
-import '../route_observer.dart';
 import '../theme/app_theme.dart';
 import '../widgets/swing_trend_chart.dart';
 
@@ -19,12 +19,14 @@ class SwingTrendScreen extends StatefulWidget {
   State<SwingTrendScreen> createState() => _SwingTrendScreenState();
 }
 
-class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
+class _SwingTrendScreenState extends State<SwingTrendScreen> {
   late final SwingRepository _repository;
-  ModalRoute<dynamic>? _route;
   List<Swing> _swings = [];
   SwingTrendPeriod _period = SwingTrendPeriod.month;
-  String? _selectedId, _error, _userId, _token;
+  String? _error, _userId, _token;
+
+  /// 그래프에서 고른 날짜(로컬 0시). 없으면 가장 최근 날.
+  DateTime? _selectedDay;
   bool _loading = true;
   int _requestId = 0;
 
@@ -48,24 +50,21 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
     _load();
   }
 
+  // 이 화면이 다시 보이는 순간(다른 탭에서 돌아오거나, 위에 열린 상세 화면을
+  // 닫았을 때) 새로 불러온다. 숨겨진 화면은 TickerMode 가 꺼진다.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (_route != route) {
-      swingRouteObserver.unsubscribe(this);
-      _route = route;
-      if (route != null) swingRouteObserver.subscribe(this, route);
-    }
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _visible == false) _load();
+    _visible = visible;
   }
 
-  @override
-  void didPopNext() => _load();
+  bool? _visible;
 
   @override
   void dispose() {
     Session.instance.removeListener(_sessionChanged);
-    swingRouteObserver.unsubscribe(this);
     if (widget.repository == null) _repository.dispose();
     super.dispose();
   }
@@ -106,11 +105,9 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
   void _openFeedback(Swing swing) =>
       context.push('/analyses/${Uri.encodeComponent(swing.analysisId)}');
 
-  String _date(Swing s) {
-    final d = s.recordedAt;
-    String two(int v) => '$v'.padLeft(2, '0');
-    return '${d.year}.${two(d.month)}.${two(d.day)}  ${two(d.hour)}:${two(d.minute)}';
-  }
+  static const _weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
+  String _dayTitle(DateTime d) =>
+      '${d.month}월 ${d.day}일 (${_weekdayNames[d.weekday - 1]})';
 
   @override
   Widget build(BuildContext context) {
@@ -120,24 +117,27 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
       now: widget.clock?.call() ?? DateTime.now(),
     );
     final points = trend.points;
+    final days = trend.days;
     final selected =
-        points.where((s) => s.analysisId == _selectedId).firstOrNull ??
-        points.lastOrNull;
-    final descending = points.reversed.toList();
+        days.where((d) => d.day == _selectedDay).firstOrNull ?? days.lastOrNull;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: AppColors.groupedBackground,
       appBar: AppBar(
         title: const Text('스윙 추이'),
-        leading: IconButton(
-          tooltip: '스윙 기록으로',
-          onPressed: _backToList,
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-        ),
+        // 탭의 첫 화면이면 뒤로가기 없이 탭 바로 이동한다(iOS 탭 구조).
+        automaticallyImplyLeading: false,
+        leading: context.canPop()
+            ? IconButton(
+                tooltip: '스윙 기록으로',
+                onPressed: _backToList,
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+              )
+            : null,
         actions: [
           IconButton(
             tooltip: '새로고침',
             onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(CupertinoIcons.refresh),
           ),
         ],
       ),
@@ -172,35 +172,43 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final period in SwingTrendPeriod.values)
-                                ChoiceChip(
-                                  key: ValueKey('trend-period-${period.name}'),
-                                  label: Text(period.label),
-                                  selected: _period == period,
-                                  selectedColor: AppColors.primary.withValues(
-                                    alpha: .10,
-                                  ),
-                                  labelStyle: TextStyle(
-                                    color: _period == period
-                                        ? AppColors.primary
-                                        : AppColors.gray600,
-                                  ),
-                                  side: BorderSide(
-                                    color: _period == period
-                                        ? AppColors.primary
-                                        : AppColors.line,
-                                  ),
-                                  showCheckmark: false,
-                                  onSelected: (_) => setState(() {
-                                    _period = period;
-                                    _selectedId = null;
-                                  }),
+                          // iOS 세그먼트 컨트롤로 기간을 고른다.
+                          SizedBox(
+                            width: double.infinity,
+                            child:
+                                CupertinoSlidingSegmentedControl<
+                                  SwingTrendPeriod
+                                >(
+                                  groupValue: _period,
+                                  onValueChanged: (period) {
+                                    if (period == null) return;
+                                    setState(() {
+                                      _period = period;
+                                      _selectedDay = null;
+                                    });
+                                  },
+                                  children: {
+                                    for (final period
+                                        in SwingTrendPeriod.values)
+                                      period: Padding(
+                                        key: ValueKey(
+                                          'trend-period-${period.name}',
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        child: Text(
+                                          period.label,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: _period == period
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
+                                  },
                                 ),
-                            ],
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -219,7 +227,9 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                   if (_loading)
                     const SliverFillRemaining(
                       hasScrollBody: false,
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(
+                        child: CircularProgressIndicator.adaptive(),
+                      ),
                     )
                   else if (_error != null)
                     _message(
@@ -281,78 +291,21 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                                   ),
                                   const SizedBox(height: 10),
                                   SwingTrendChart(
-                                    points: points,
-                                    selectedId: selected!.analysisId,
-                                    onSelect: (s) => setState(
-                                      () => _selectedId = s.analysisId,
-                                    ),
+                                    days: days,
+                                    selectedDay: selected!.day,
+                                    onSelect: (d) =>
+                                        setState(() => _selectedDay = d.day),
                                   ),
                                   Text(
-                                    points.length == 1
-                                        ? '기록이 1건이에요. 다음 점수가 쌓이면 변화를 비교할 수 있어요.'
-                                        : '점을 누르면 기록을 선택할 수 있어요. 선은 실제 기록 사이의 변화만 연결합니다.',
+                                    days.length == 1
+                                        ? '점은 하루 평균 점수예요. 다른 날에 기록이 쌓이면 변화를 비교할 수 있어요.'
+                                        : '점은 하루 평균 점수예요. 점을 누르면 그날의 기록을 볼 수 있어요.',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppColors.subtitle,
                                     ),
                                   ),
                                 ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Material(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              child: InkWell(
-                                key: const ValueKey('trend-selected-feedback'),
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () => _openFeedback(selected),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.insights_outlined,
-                                        color: AppColors.primary,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              '선택한 기록 · ${selected.score!.toStringAsFixed(1)}점',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 5),
-                                            Text(
-                                              _date(selected),
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: AppColors.subtitle,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 5),
-                                            const Text(
-                                              '종합 피드백 보기',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: AppColors.primary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const Icon(
-                                        Icons.chevron_right,
-                                        color: AppColors.hint,
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ),
                             ),
                             if (trend.excludedCount +
@@ -370,15 +323,28 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                                 ),
                               ),
                             const SizedBox(height: 24),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '기간 내 기록 ${points.length}건',
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
+                            // 선택한 날: 날짜 · 하루 평균 · 기록 수
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _dayTitle(selected.day),
+                                    key: const ValueKey('trend-selected-day'),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                Text(
+                                  '평균 ${selected.average.toStringAsFixed(1)}점 · ${selected.swings.length}건',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.subtitle,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                           ],
@@ -387,47 +353,29 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                     ),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      sliver: SliverList.builder(
-                        itemCount: descending.length,
-                        itemBuilder: (context, index) {
-                          final swing = descending[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Material(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              child: ListTile(
-                                key: ValueKey(
-                                  'trend-record-${swing.analysisId}',
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                selected:
-                                    swing.analysisId == selected.analysisId,
-                                selectedTileColor: AppColors.primary.withValues(
-                                  alpha: .05,
-                                ),
-                                title: Text(
-                                  _date(swing),
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                                subtitle: const Text(
-                                  '분석 완료 · 종합 피드백',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                                trailing: Text(
-                                  '${swing.score!.toStringAsFixed(1)}점',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                onTap: () => _openFeedback(swing),
-                              ),
+                      sliver: SliverToBoxAdapter(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Column(
+                              children: [
+                                for (
+                                  var i = 0;
+                                  i < selected.swings.length;
+                                  i++
+                                ) ...[
+                                  if (i > 0)
+                                    const Padding(
+                                      padding: EdgeInsets.only(left: 88),
+                                      child: Divider(height: 0.5),
+                                    ),
+                                  _recordRow(selected.swings[i]),
+                                ],
+                              ],
                             ),
-                          );
-                        },
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -437,26 +385,89 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
           ),
         ),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 1,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.hint,
-        type: BottomNavigationBarType.fixed,
-        onTap: (index) {
-          if (index == 0) context.push('/swings/camera');
-          if (index == 2) context.push('/profile');
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.videocam_outlined),
-            label: '스윙 촬영',
-          ),
-          BottomNavigationBarItem(icon: Icon(Icons.show_chart), label: '스윙 추이'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: '프로필',
-          ),
-        ],
+    );
+  }
+
+  // 그날 기록 한 줄: 썸네일 · 시각 · 점수. 누르면 종합 피드백.
+  Widget _recordRow(Swing swing) {
+    final videoGone =
+        swing.videoStatus == 'deleted' || swing.videoStatus == 'deleting';
+    return InkWell(
+      key: ValueKey('trend-record-${swing.analysisId}'),
+      onTap: () => _openFeedback(swing),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52 * 7 / 5,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.fieldFill,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: videoGone
+                  ? const Icon(
+                      Icons.videocam_off_outlined,
+                      color: AppColors.hint,
+                      size: 20,
+                    )
+                  : swing.thumbnailUrl == null
+                  ? const Icon(
+                      Icons.play_circle_outline,
+                      color: AppColors.hint,
+                      size: 26,
+                    )
+                  : Image.network(
+                      swing.thumbnailUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.play_circle_outline,
+                        color: AppColors.hint,
+                        size: 26,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    swing.timeLabel,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (videoGone)
+                    Text(
+                      swing.videoStatus == 'deleted' ? '원본 삭제됨' : '삭제 재시도 필요',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.hint,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              '${swing.score!.toStringAsFixed(1)}점',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              CupertinoIcons.chevron_forward,
+              size: 16,
+              color: Color(0xFFC4C4C7),
+            ),
+          ],
+        ),
       ),
     );
   }

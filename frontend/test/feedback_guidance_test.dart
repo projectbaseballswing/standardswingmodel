@@ -64,16 +64,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Summary first; component scores and their explanation are opt-in.
+      // Component scores sit under the total; the explanation opens from (i).
       expect(find.text('67.3'), findsOneWidget);
-      expect(find.text('자세 점수 · 반영 70%'), findsNothing);
-      expect(find.text('속도 점수 · 반영 30%'), findsNothing);
+      expect(find.text('자세 점수 · 반영 70%'), findsOneWidget);
+      expect(find.text('속도 점수 · 반영 30%'), findsOneWidget);
+      expect(find.textContaining('80.4점(70%)'), findsNothing);
       await tester.ensureVisible(find.byKey(const Key('score-evidence')));
       await tester.tap(find.byKey(const Key('score-evidence')));
       await tester.pumpAndSettle();
-      expect(find.text('자세 점수 · 반영 70%'), findsOneWidget);
-      expect(find.text('속도 점수 · 반영 30%'), findsOneWidget);
       expect(find.textContaining('80.4점(70%)'), findsOneWidget);
+      // 말풍선은 바깥을 누르면 닫힌다.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('info-popover')), findsNothing);
       expect(find.text('AI 코치의 한마디'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
@@ -123,11 +126,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('67.3'), findsOneWidget);
-      expect(find.text('자세 점수'), findsNothing);
+      expect(find.text('자세 점수'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('score-evidence')));
       await tester.tap(find.byKey(const Key('score-evidence')));
       await tester.pumpAndSettle();
-      expect(find.text('자세 점수'), findsOneWidget);
       expect(find.text('속도 점수'), findsOneWidget);
       expect(find.textContaining('점수 · 반영'), findsNothing);
       expect(find.textContaining('점수 구성 항목이 부족해'), findsOneWidget);

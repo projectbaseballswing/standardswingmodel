@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 import 'features/swing_3d/user_swing_3d_screen.dart';
 
+import 'data/session.dart';
 import 'models/feedback.dart';
 import 'route_observer.dart';
 import 'screens/joint_analysis_screen.dart';
@@ -12,28 +14,58 @@ import 'screens/signup_screen.dart';
 import 'screens/swing_camera_screen.dart';
 import 'screens/swing_list_screen.dart';
 import 'screens/swing_trend_screen.dart';
+import 'widgets/app_tab_shell.dart';
 
 final router = GoRouter(
   initialLocation: '/login',
   observers: [swingRouteObserver],
   routes: [
-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(
+      path: '/login',
+      // 저장된 로그인이 유효하면 로그인 화면 대신 홈으로 보낸다.
+      redirect: (context, state) =>
+          Session.instance.isLoggedIn ? '/swings' : null,
+      builder: (context, state) => const LoginScreen(),
+    ),
     GoRoute(path: '/signup', builder: (context, state) => const SignupScreen()),
-    GoRoute(
-      path: '/swings',
-      builder: (context, state) => const SwingListScreen(),
+    // 하단 탭(기록 / 추이 / 프로필). 탭마다 화면 상태를 유지한다.
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => AppTabShell(shell: shell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/swings',
+              builder: (context, state) => const SwingListScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/swings/trend',
+              builder: (context, state) => const SwingTrendScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (context, state) => const ProfileScreen(),
+            ),
+          ],
+        ),
+      ],
     ),
-    GoRoute(
-      path: '/swings/trend',
-      builder: (context, state) => const SwingTrendScreen(),
-    ),
+    // 촬영은 탭 위로 아래에서 올라오는 전체 화면 모달(iOS present).
     GoRoute(
       path: '/swings/camera',
-      builder: (context, state) => const SwingCameraScreen(),
-    ),
-    GoRoute(
-      path: '/profile',
-      builder: (context, state) => const ProfileScreen(),
+      pageBuilder: (context, state) => CupertinoPage(
+        key: state.pageKey,
+        fullscreenDialog: true,
+        child: const SwingCameraScreen(),
+      ),
     ),
     // 종합 피드백. 분석 id 로 결과를 조회한다.
     // 쿼리 first=1 이면 새 업로드 분석 완료를 polling한다. 과거 기록은 한 번 조회한다.

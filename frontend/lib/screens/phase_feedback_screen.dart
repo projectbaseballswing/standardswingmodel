@@ -109,10 +109,10 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
   Widget build(BuildContext context) {
     final hasPhases = _phases.isNotEmpty;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: AppColors.groupedBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F7F7),
-        surfaceTintColor: const Color(0xFFF7F7F7),
+        backgroundColor: AppColors.groupedBackground,
+        surfaceTintColor: AppColors.groupedBackground,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () => Navigator.of(context).maybePop(),
@@ -125,7 +125,7 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
                 const Text(
-                  '각 스윙 구간의 점수를 확인해보세요.',
+                  '구간을 선택하면 점수와 소요 시간을 확인할 수 있어요.',
                   style: TextStyle(fontSize: 13, color: AppColors.hint),
                 ),
                 if (_coachingPending) ...[
@@ -137,12 +137,7 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
                 const SizedBox(height: 14),
                 _OverallScoreCard(feedback: _feedback),
                 const SizedBox(height: 14),
-                _PhaseStepper(
-                  phases: _phases,
-                  selected: _selected,
-                  onSelect: _select,
-                ),
-                const SizedBox(height: 14),
+                // 2×2 구간 카드가 곧 구간 선택 버튼이다(번호 = 스윙 순서).
                 _PhaseGrid(
                   phases: _phases,
                   selected: _selected,
@@ -169,7 +164,7 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
                   number: _selected + 1,
                 ),
                 if (_feedback.events.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   SwingEventsCard(events: _feedback.events),
                 ],
               ],
@@ -205,7 +200,6 @@ class _OverallScoreCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                flex: 4,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -250,147 +244,13 @@ class _OverallScoreCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 6,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFDECEC),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '점수 제공 구간 $measured / ${feedback.phases.length}\n'
-                    '구간을 선택해 실제 점수와 소요 시간을 확인하세요.',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      height: 1.4,
-                      color: Color(0xFFC0514F),
-                    ),
-                  ),
+              // 일부 구간만 점수가 나왔을 때만 몇 구간인지 알려준다.
+              if (measured < feedback.phases.length)
+                Text(
+                  '점수 제공 구간 $measured / ${feedback.phases.length}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.hint),
                 ),
-              ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 구간 스텝퍼 (번호 + 연결선)
-// ---------------------------------------------------------------------------
-class _PhaseStepper extends StatelessWidget {
-  const _PhaseStepper({
-    required this.phases,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final List<AnalysisPhase> phases;
-  final int selected;
-  final ValueChanged<int> onSelect;
-
-  static const _circle = 28.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Card(
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final nodeW = c.maxWidth / phases.length;
-          final inset = nodeW / 2;
-          return SizedBox(
-            height: 62,
-            child: Stack(
-              children: [
-                // 노드 중심을 잇는 연결선.
-                Positioned(
-                  left: inset,
-                  right: inset,
-                  top: _circle / 2 - 1,
-                  child: Container(height: 2, color: const Color(0xFFE6E6E6)),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < phases.length; i++)
-                      SizedBox(
-                        width: nodeW,
-                        child: _StepNode(
-                          key: ValueKey('phase-step-${phases[i].key}'),
-                          phase: phases[i],
-                          number: i + 1,
-                          selected: selected == i,
-                          onTap: () => onSelect(i),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _StepNode extends StatelessWidget {
-  const _StepNode({
-    super.key,
-    required this.phase,
-    required this.number,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AnalysisPhase phase;
-  final int number;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _badgeColor(phase);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: _PhaseStepper._circle,
-            height: _PhaseStepper._circle,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              // 선택한 구간은 같은 색의 연한 테두리를 한 겹 더 두른다.
-              boxShadow: selected
-                  ? [BoxShadow(color: _softColor(phase), spreadRadius: 3)]
-                  : null,
-            ),
-            child: Text(
-              '$number',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            phase.name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9,
-              height: 1.1,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? color : AppColors.hint,
-            ),
           ),
         ],
       ),
@@ -535,14 +395,6 @@ class _PhaseCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            if (phase.available &&
-                !phase.guidanceLimited &&
-                phase.reliability != 'low' &&
-                phase.coachCardLine.isNotEmpty)
-              const Text(
-                'GPT 코칭 · 검토 완료',
-                style: TextStyle(fontSize: 10.5, color: AppColors.hint),
-              ),
             Text(
               // LLM 구간 카드 한 줄이 있으면 그걸, 없으면 측정 상태 문구로 폴백.
               phase.available &&
@@ -653,11 +505,7 @@ Widget _buildTipBox(AnalysisPhase phase) {
       phase.reliability != 'low' &&
       phase.coachTip.isNotEmpty;
   if (hasCoach) {
-    return _TipBox(
-      title: 'GPT 코칭 · 검토 완료',
-      comment: phase.coachComment,
-      tip: phase.coachTip,
-    );
+    return _PhaseCoachBox(comment: phase.coachComment, tip: phase.coachTip);
   }
   return _TipBox(
     title: '분석 결과 안내 · 기본 설명',
@@ -673,18 +521,89 @@ Widget _buildTipBox(AnalysisPhase phase) {
   );
 }
 
+/// 구간 GPT 코칭. 종합·관절별 화면과 같은 'AI 코치의 한마디' 형식으로 보여준다.
+class _PhaseCoachBox extends StatelessWidget {
+  const _PhaseCoachBox({required this.comment, required this.tip});
+
+  final String comment;
+  final String tip;
+
+  static const _accent = Color(0xFF8A6BEA);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('phase-ai-coach'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6F3FE),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.auto_awesome, size: 16, color: _accent),
+              SizedBox(width: 6),
+              Text(
+                'AI 코치의 한마디',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          if (comment.isNotEmpty)
+            _step(Icons.search, '이 구간에서 보이는 점', comment),
+          _step(Icons.build_outlined, '이렇게 해보세요', tip),
+        ],
+      ),
+    );
+  }
+
+  Widget _step(IconData icon, String label, String text) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: _accent),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: _accent,
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 21, top: 3),
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.5,
+              color: AppColors.subtitle,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _TipBox extends StatelessWidget {
-  const _TipBox({required this.title, this.comment, required this.tip});
+  const _TipBox({required this.title, required this.tip});
 
   final String title;
-
-  /// 팁 위에 덧붙이는 코치 서술. 없으면 null.
-  final String? comment;
   final String tip;
 
   @override
   Widget build(BuildContext context) {
-    final comment = this.comment;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -709,17 +628,6 @@ class _TipBox extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          if (comment != null && comment.isNotEmpty) ...[
-            Text(
-              comment,
-              style: const TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: AppColors.subtitle,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
           Text(
             tip,
             style: const TextStyle(

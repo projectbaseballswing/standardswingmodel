@@ -47,7 +47,11 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('coaching-review-notice')),
       );
-      expect(find.text(row['notice'] as String), findsOneWidget);
+      // GPT 코칭이 정상 표시될 땐 '검토 완료' 안내 문구를 띄우지 않는다.
+      expect(
+        find.text(row['notice'] as String),
+        allowed ? findsNothing : findsOneWidget,
+      );
       expect(
         find.text('SYNTHETIC APPROVED ACTION'),
         allowed ? findsOneWidget : findsNothing,

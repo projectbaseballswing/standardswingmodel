@@ -13,6 +13,8 @@ import 'package:swing_analysis/route_observer.dart';
 import 'package:swing_analysis/screens/swing_list_screen.dart';
 import 'package:swing_analysis/screens/swing_trend_screen.dart';
 import 'package:swing_analysis/theme/app_theme.dart';
+import 'package:swing_analysis/widgets/app_tab_shell.dart';
+import 'package:swing_analysis/widgets/swing_trend_chart.dart';
 
 final now = DateTime(2026, 11, 11, 15);
 Map<String, Object?> record(
@@ -49,13 +51,36 @@ Future<void> show(
     initialLocation: fromList ? '/swings' : '/swings/trend',
     observers: [swingRouteObserver],
     routes: [
-      GoRoute(
-        path: '/swings',
-        builder: (_, _) => SwingListScreen(repository: repo),
-      ),
-      GoRoute(
-        path: '/swings/trend',
-        builder: (_, _) => SwingTrendScreen(repository: repo, clock: () => now),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppTabShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/swings',
+                builder: (_, _) => SwingListScreen(repository: repo),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/swings/trend',
+                builder: (_, _) =>
+                    SwingTrendScreen(repository: repo, clock: () => now),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (_, _) =>
+                    const Scaffold(body: Text('profile destination')),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/analyses/:id',
@@ -79,10 +104,6 @@ Future<void> show(
         path: '/swings/camera',
         builder: (_, _) => const Scaffold(body: Text('camera destination')),
       ),
-      GoRoute(
-        path: '/profile',
-        builder: (_, _) => const Scaffold(body: Text('profile destination')),
-      ),
     ],
   );
   addTearDown(router.dispose);
@@ -105,15 +126,16 @@ void main() {
     () => Session.instance.signIn('tester', accessToken: 'test-only-token'),
   );
   tearDown(Session.instance.clear);
-  testWidgets('calendar bottom tab opens trend and back keeps calendar route', (
+  testWidgets('trend tab opens trend and record tab keeps calendar state', (
     tester,
   ) async {
     await show(tester, (_) async => listing([]), fromList: true);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('스윙 추이'));
+    await tester.tap(find.text('추이'));
     await tester.pumpAndSettle();
     expect(find.text('나의 스윙 점수 변화'), findsOneWidget);
-    await tester.tap(find.byTooltip('스윙 기록으로'));
+    expect(find.byTooltip('스윙 기록으로'), findsNothing);
+    await tester.tap(find.text('기록'));
     await tester.pumpAndSettle();
     expect(find.byType(SwingListScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -185,7 +207,7 @@ void main() {
     },
   );
   testWidgets(
-    'selected chart record and list record open existing analysis ID route; return refreshes',
+    'latest day records open by analysis ID; selecting another day shows its records; return refreshes',
     (tester) async {
       var calls = 0;
       await show(tester, (_) async {
@@ -193,26 +215,35 @@ void main() {
         return listing([record('latest', 1, 80), record('earlier', 2, 60)]);
       });
       await tester.pumpAndSettle();
+      // 기본 선택은 가장 최근 날. 그날 기록만 보인다.
+      expect(find.byKey(const ValueKey('trend-record-earlier')), findsNothing);
       await tester.ensureVisible(
-        find.byKey(const ValueKey('trend-selected-feedback')),
+        find.byKey(const ValueKey('trend-record-latest')),
       );
-      await tester.tap(find.byKey(const ValueKey('trend-selected-feedback')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('trend-record-latest')));
       await tester.pumpAndSettle();
       expect(find.text('feedback:latest'), findsOneWidget);
       await tester.tap(find.text('back'));
       await tester.pumpAndSettle();
       expect(calls, 2);
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trend-record-earlier')),
-        150,
-        scrollable: find.byType(Scrollable).first,
+      final chart = tester.widget<SwingTrendChart>(
+        find.byType(SwingTrendChart),
       );
+      expect(chart.days.map((d) => d.average), [60, 80]);
+      chart.onSelect(chart.days.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('trend-record-latest')), findsNothing);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('trend-record-earlier')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('trend-record-earlier')));
       await tester.pumpAndSettle();
       expect(find.text('feedback:earlier'), findsOneWidget);
     },
   );
-  testWidgets('chart point selection changes actual feedback target', (
+  testWidgets('tapping a chart point selects that day and its records', (
     tester,
   ) async {
     await show(
@@ -225,12 +256,31 @@ void main() {
     final box = tester.getRect(chart);
     await tester.tapAt(Offset(box.left + 36, box.top + 89));
     await tester.pump();
+    expect(find.text('평균 60.0점 · 1건'), findsOneWidget);
     await tester.ensureVisible(
-      find.byKey(const ValueKey('trend-selected-feedback')),
+      find.byKey(const ValueKey('trend-record-earlier')),
     );
-    await tester.tap(find.byKey(const ValueKey('trend-selected-feedback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trend-record-earlier')));
     await tester.pumpAndSettle();
     expect(find.text('feedback:earlier'), findsOneWidget);
+  });
+  testWidgets('daily point averages several records of the same day', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      (_) async =>
+          listing([record('a', 1, 70), record('b', 1, 90), record('c', 3, 50)]),
+    );
+    await tester.pumpAndSettle();
+    final chart = tester.widget<SwingTrendChart>(find.byType(SwingTrendChart));
+    expect(chart.days, hasLength(2));
+    expect(chart.days.last.average, 80);
+    expect(find.text('평균 80.0점 · 2건'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-record-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-record-b')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-record-c')), findsNothing);
   });
   testWidgets(
     'sign-out removes cached chart, blocks subsequent request and offers login',
@@ -265,8 +315,8 @@ void main() {
     await tester.pumpAndSettle();
     old.complete(listing([record('old', 1, 10)]));
     await tester.pumpAndSettle();
-    expect(find.text('선택한 기록 · 90.0점'), findsOneWidget);
-    expect(find.text('선택한 기록 · 10.0점'), findsNothing);
+    expect(find.text('평균 90.0점 · 1건'), findsOneWidget);
+    expect(find.text('평균 10.0점 · 1건'), findsNothing);
   });
   for (final size in [const Size(320, 568), const Size(1280, 900)]) {
     testWidgets('responsive scroll layout without overflow at$size', (
@@ -275,7 +325,8 @@ void main() {
       await show(
         tester,
         (_) async => listing([
-          for (var i = 0; i < 40; i++) record('a$i', i, 55 + i.toDouble()),
+          // 하루에 여러 건(같은 날 8건)이 쌓여도 넘치지 않아야 한다.
+          for (var i = 0; i < 40; i++) record('a$i', i % 5, 55 + i.toDouble()),
         ]),
         size: size,
         textScale: 1.3,
@@ -284,7 +335,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('trend-period-all')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trend-record-a39')),
+        find.byKey(const ValueKey('trend-record-a35')),
         350,
         scrollable: find.byType(Scrollable).first,
         maxScrolls: 30,

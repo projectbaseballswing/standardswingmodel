@@ -78,4 +78,34 @@ class SwingTrend {
             _points.length;
   double? get change =>
       _points.length < 2 ? null : _points.last.score! - _points.first.score!;
+
+  /// 기기 로컬 날짜별로 묶은 기록(오래된 날 → 최근 날). 그래프는 하루에 점 하나.
+  List<SwingTrendDay> get days {
+    final byDay = <DateTime, List<Swing>>{};
+    for (final swing in _points) {
+      final local = swing.recordedAt.toLocal();
+      byDay
+          .putIfAbsent(DateTime(local.year, local.month, local.day), () => [])
+          .add(swing);
+    }
+    final keys = byDay.keys.toList()..sort();
+    return [for (final day in keys) SwingTrendDay(day, byDay[day]!)];
+  }
+}
+
+/// 하루치 기록과 그날의 평균 종합 점수.
+class SwingTrendDay {
+  SwingTrendDay(this.day, List<Swing> swings)
+    : swings = List.unmodifiable(
+        [...swings]..sort((a, b) => b.recordedAt.compareTo(a.recordedAt)),
+      );
+
+  /// 로컬 날짜(시각 0시).
+  final DateTime day;
+
+  /// 그날 기록(최근 → 오래된 순).
+  final List<Swing> swings;
+
+  double get average =>
+      swings.fold<double>(0, (total, s) => total + s.score!) / swings.length;
 }

@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -128,8 +130,17 @@ class Swing3dScreen extends StatefulWidget {
     this.phaseFrames,
     this.phasePartLevels,
     this.handedness = 'right',
+    this.embedded = false,
+    this.externalTime,
   });
   final SwingClipLoader loader;
+
+  /// true 면 화면 틀·재생 컨트롤 없이 3D 장면만 그린다(다른 화면 칸 안에 넣을 때).
+  /// 카메라 조작도 막아 바깥 스크롤·탭을 방해하지 않는다.
+  final bool embedded;
+
+  /// 바깥(예: 영상 재생 위치)에서 주는 표시 시각(초). 주어지면 그 시각의 자세를 그린다.
+  final ValueListenable<double>? externalTime;
   final SwingSceneBuilder? sceneBuilder;
   final List<String> dataWarnings;
 
@@ -168,7 +179,26 @@ class _Swing3dScreenState extends State<Swing3dScreen>
     super.initState();
     _ticker = createTicker(_tick);
     WidgetsBinding.instance.addObserver(this);
+    widget.externalTime?.addListener(_externalTimeChanged);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant Swing3dScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.externalTime != widget.externalTime) {
+      oldWidget.externalTime?.removeListener(_externalTimeChanged);
+      widget.externalTime?.addListener(_externalTimeChanged);
+      _externalTimeChanged();
+    }
+  }
+
+  // 바깥 시각을 따라간다. 클립 범위를 벗어나면 처음/마지막 자세를 유지한다.
+  void _externalTimeChanged() {
+    final time = widget.externalTime?.value;
+    if (!mounted || time == null || !time.isFinite) return;
+    final clip = _clip;
+    setState(() => _time = clip == null ? time : time.clamp(0, clip.duration));
   }
 
   @override
@@ -221,6 +251,7 @@ class _Swing3dScreenState extends State<Swing3dScreen>
             : SwingDisplayMode.improved;
         _loading = false;
       });
+      _externalTimeChanged();
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -489,12 +520,13 @@ class _Swing3dScreenState extends State<Swing3dScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) return _embeddedBody();
     return Scaffold(
       appBar: AppBar(
         title: const Text('3D 스윙 상세'),
         leading: IconButton(
           tooltip: '피드백으로 돌아가기',
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -549,7 +581,9 @@ class _Swing3dScreenState extends State<Swing3dScreen>
                       if (_loading)
                         const Padding(
                           padding: EdgeInsets.all(60),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(
+                            child: CircularProgressIndicator.adaptive(),
+                          ),
                         )
                       else if (_loadError != null) ...[
                         const Text(
@@ -574,6 +608,58 @@ class _Swing3dScreenState extends State<Swing3dScreen>
     );
   }
 
+  /// [index] 프레임의 표시 좌표(현재 표시 모드 + '떨림 보정' 평활 적용).
+  List<Vec3?> _positionsAt(int index) {
+    final clip = _clip!;
+    final improved = _mode == SwingDisplayMode.improved;
+    final finalMotion = improved ? clip.finalMotion : null;
+    // 표시 좌표 소스. improved 는 S2(오프라인) 우선, 없으면 소스 좌표로 폴백.
+    List<Vec3?> sourceAt(int i) {
+      if (i < 0 || i >= clip.frameCount) return const <Vec3?>[];
+      if (improved) {
+        return finalMotion?.positionsAt(i) ?? _p0!.frameAt(i).source.positions;
+      }
+      final f = _p0!.frameAt(i);
+      return _stable ? f.positions : f.rawPositions;
+    }
+
+    // 표시 전용 ±N 프레임 가우시안 평활('떨림 보정'). 강도는 _smoothWindow 슬라이더로 조절.
+    return gaussianSmoothedPositions(
+      sourceAt,
+      index,
+      clip.frameCount,
+      _smoothWindow,
+    );
+  }
+
+  /// 다른 화면 칸 안에 넣는 3D 장면(컨트롤 없음, 카메라 조작 없음).
+  Widget _embeddedBody() {
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (_loading) {
+          return const Center(child: CupertinoActivityIndicator());
+        }
+        final clip = _clip;
+        if (_loadError != null || clip == null) {
+          return const Center(
+            child: Text(
+              '3D 데이터를 읽을 수 없어요',
+              style: TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+          );
+        }
+        final index = clip.frameIndexAt(_time);
+        return IgnorePointer(
+          child: _scene(
+            _p0!.frameAt(index),
+            _positionsAt(index),
+            box.maxHeight,
+          ),
+        );
+      },
+    );
+  }
+
   List<Widget> _content(BoxConstraints constraints) {
     final clip = _clip!;
     final index = clip.frameIndexAt(_time);
@@ -592,23 +678,7 @@ class _Swing3dScreenState extends State<Swing3dScreen>
             clip.frameCount,
             _smoothWindow,
           );
-    // 표시 좌표 소스. improved 는 S2(오프라인) 우선, 없으면 소스 좌표로 폴백.
-    List<Vec3?> sourceAt(int i) {
-      if (i < 0 || i >= clip.frameCount) return const <Vec3?>[];
-      if (improved) {
-        return finalMotion?.positionsAt(i) ?? _p0!.frameAt(i).source.positions;
-      }
-      final f = _p0!.frameAt(i);
-      return _stable ? f.positions : f.rawPositions;
-    }
-
-    // 표시 전용 ±N 프레임 가우시안 평활('떨림 보정'). 강도는 _smoothWindow 슬라이더로 조절.
-    final positions = gaussianSmoothedPositions(
-      sourceAt,
-      index,
-      clip.frameCount,
-      _smoothWindow,
-    );
+    final positions = _positionsAt(index);
     final visible = positions.where((point) => point != null).length;
     final warnings = <String>{
       ...widget.dataWarnings,
@@ -870,6 +940,7 @@ class _Swing3dScreenState extends State<Swing3dScreen>
   @override
   void dispose() {
     clearSceneDiagnostics();
+    widget.externalTime?.removeListener(_externalTimeChanged);
     _generation++;
     _ticker.dispose();
     swingRouteObserver.unsubscribe(this);

@@ -399,6 +399,11 @@ class FeedbackRepository {
                 modelVersion: version,
               ),
         },
+        // 관절 key → 원본(단위·방향 라벨·구간별 내 값/기준 값). 구간 그래프에 쓴다.
+        jointStats: {
+          for (final j in _rows(result['joints']))
+            if (j['key'] is String) (j['key'] as String): j,
+        },
         guidance: guidance,
         analysisFps: _number(_map(result['phases'])['user_fps']),
       ),
@@ -722,6 +727,15 @@ class FeedbackRepository {
       v is Map<String, dynamic> ? v : const {};
   List<String> _strings(dynamic v) =>
       v is List ? v.whereType<String>().toList() : const [];
+  /// 관절 원본에서 [phase] 구간의 통계(user_mean 등). 측정 불가면 null.
+  Map<String, dynamic>? _jointPhase(Map<String, dynamic>? joint, String phase) {
+    if (joint == null) return null;
+    for (final row in _rows(joint['phases'])) {
+      if (row['phase'] == phase && row['available'] != false) return row;
+    }
+    return null;
+  }
+
   Iterable<Map<String, dynamic>> _rows(dynamic v) =>
       v is List ? v.whereType<Map<String, dynamic>>() : const [];
 
@@ -731,6 +745,7 @@ class FeedbackRepository {
     List<RotationCheck> swingChecks = const [],
     Coaching? coaching,
     Map<String, String> jointDescriptions = const {},
+    Map<String, Map<String, dynamic>> jointStats = const {},
     FeedbackGuidance guidance = const FeedbackGuidance(),
     double? analysisFps,
   }) => [
@@ -809,6 +824,33 @@ class FeedbackRepository {
                       level: d['level'] as String? ?? '',
                       description:
                           jointDescriptions[d['joint'] as String? ?? ''] ?? '',
+                      unit:
+                          jointStats[d['joint']]?['unit'] as String? ?? '',
+                      lowerLabel: _map(
+                            jointStats[d['joint']]?['direction_labels'],
+                          )['lower']
+                          as String? ??
+                          '',
+                      higherLabel: _map(
+                            jointStats[d['joint']]?['direction_labels'],
+                          )['higher']
+                          as String? ??
+                          '',
+                      userValue: _number(
+                        _jointPhase(jointStats[d['joint']], key)?['user_mean'],
+                      ),
+                      referenceValue: _number(
+                        _jointPhase(
+                          jointStats[d['joint']],
+                          key,
+                        )?['reference_mean'],
+                      ),
+                      referenceStd: _number(
+                        _jointPhase(
+                          jointStats[d['joint']],
+                          key,
+                        )?['reference_std'],
+                      ),
                     ),
                 ],
           coachCardLine: coach?.cardLine ?? '',

@@ -12,6 +12,10 @@ class CoachingStatusNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coaching = feedback.coaching;
+    // GPT 코칭이 정상 표시되는 경우엔 '검토 완료' 같은 안내 문구를 따로 띄우지 않는다.
+    if (coaching != null && feedback.coachingReview.canDisplay) {
+      return const SizedBox.shrink(key: Key('coaching-review-notice'));
+    }
     final notice = coaching == null && feedback.coachingReview.canDisplay
         ? '측정 근거가 충분하지 않아 기본 피드백을 제공해요.'
         : feedback.coachingReview.notice;

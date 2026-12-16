@@ -50,6 +50,7 @@ dependencies:
   path: ^1.9.0
   # 피그마 신체 부위 SVG 렌더링
   flutter_svg: ^2.3.2
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
@@ -78,6 +79,19 @@ flutter:
     - assets/body/
     - assets/phases/
     - assets/icon/
+
+  # iOS(SF Pro + Apple SD 산돌고딕) 느낌의 한글 폰트. SIL OFL 1.1 (assets/fonts/LICENSE-Pretendard.txt)
+  fonts:
+    - family: Pretendard
+      fonts:
+        - asset: assets/fonts/Pretendard-Regular.otf
+          weight: 400
+        - asset: assets/fonts/Pretendard-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Pretendard-SemiBold.otf
+          weight: 600
+        - asset: assets/fonts/Pretendard-Bold.otf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

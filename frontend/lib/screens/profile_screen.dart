@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -65,55 +66,92 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // iOS 설정 앱처럼 회색 배경 위에 흰색 둥근 섹션을 쌓는다.
     return Scaffold(
-      appBar: AppBar(title: const Text('프로필')),
+      backgroundColor: AppColors.groupedBackground,
+      appBar: AppBar(
+        title: const Text('프로필'),
+        backgroundColor: AppColors.groupedBackground,
+      ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: CircularProgressIndicator.adaptive())
             : ListView(
-                padding: const EdgeInsets.symmetric(vertical: 24),
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
                 children: [
                   _profileHeader(),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: CoachingConsentCard(api: _authApi),
-                  ),
-                  const SizedBox(height: 24),
-                  const Divider(height: 1),
-                  _menuItem(
-                    icon: Icons.person_outline,
-                    label: '계정 정보',
-                    onTap: () {
-                      // TODO(next): 계정 정보 상세/수정 화면.
-                    },
-                  ),
-                  _menuItem(
-                    icon: Icons.bar_chart_outlined,
-                    label: '스윙 통계',
-                    onTap: () {
-                      // TODO(next): 스윙 통계 화면.
-                    },
-                  ),
-                  _menuItem(
-                    icon: Icons.settings_outlined,
-                    label: '설정',
-                    onTap: () {
-                      // TODO(next): 설정 화면.
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _menuItem(
-                    icon: Icons.logout,
-                    label: '로그아웃',
-                    color: AppColors.error,
-                    onTap: _logout,
-                  ),
+                  const SizedBox(height: 28),
+                  _sectionTitle('GPT 코칭'),
+                  CoachingConsentCard(api: _authApi),
+                  const SizedBox(height: 28),
+                  _section([
+                    _menuItem(
+                      icon: CupertinoIcons.person_fill,
+                      iconBackground: const Color(0xFF007AFF),
+                      label: '계정 정보',
+                      onTap: () {
+                        // TODO(next): 계정 정보 상세/수정 화면.
+                      },
+                    ),
+                    _menuItem(
+                      icon: CupertinoIcons.chart_bar_alt_fill,
+                      iconBackground: const Color(0xFF34C759),
+                      label: '스윙 통계',
+                      onTap: () {
+                        // TODO(next): 스윙 통계 화면.
+                      },
+                    ),
+                    _menuItem(
+                      icon: CupertinoIcons.gear_solid,
+                      iconBackground: const Color(0xFF8E8E93),
+                      label: '설정',
+                      onTap: () {
+                        // TODO(next): 설정 화면.
+                      },
+                    ),
+                  ]),
+                  const SizedBox(height: 28),
+                  _section([
+                    _menuItem(
+                      label: '로그아웃',
+                      color: AppColors.error,
+                      centered: true,
+                      onTap: _logout,
+                    ),
+                  ]),
                 ],
               ),
       ),
     );
   }
+
+  Widget _sectionTitle(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 7),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 13, color: AppColors.hint),
+    ),
+  );
+
+  // 흰 배경의 둥근 섹션. 행 사이에는 아이콘 오른쪽부터 시작하는 얇은 구분선.
+  Widget _section(List<Widget> rows) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: ColoredBox(
+      color: Colors.white,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              const Padding(
+                padding: EdgeInsets.only(left: 58),
+                child: Divider(height: 0.5),
+              ),
+            rows[i],
+          ],
+        ],
+      ),
+    ),
+  );
 
   // 아바타 + 닉네임(없으면 아이디) + 이메일.
   Widget _profileHeader() {
@@ -149,10 +187,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           CircleAvatar(
             radius: 44,
-            backgroundColor: AppColors.fieldFill,
+            backgroundColor: const Color(0xFFC7C7CC),
             backgroundImage: image != null ? MemoryImage(image) : null,
             child: image == null
-                ? const Icon(Icons.person, size: 44, color: AppColors.hint)
+                ? const Icon(CupertinoIcons.person_fill, size: 44, color: Colors.white)
                 : null,
           ),
           Positioned(
@@ -166,7 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 border: Border.all(color: Colors.white, width: 2),
               ),
               child: const Icon(
-                Icons.photo_camera,
+                CupertinoIcons.camera_fill,
                 size: 16,
                 color: Colors.white,
               ),
@@ -188,21 +226,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _menuItem({
-    required IconData icon,
+    IconData? icon,
+    Color? iconBackground,
     required String label,
     required VoidCallback onTap,
     Color? color,
+    bool centered = false,
   }) {
-    return ListTile(
-      leading: Icon(icon, color: color ?? Colors.black87),
-      title: Text(
-        label,
-        style: TextStyle(fontSize: 15, color: color ?? Colors.black87),
-      ),
-      trailing: color == null
-          ? const Icon(Icons.chevron_right, color: AppColors.hint)
-          : null,
+    return InkWell(
       onTap: onTap,
+      child: SizedBox(
+        height: 48,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: centered
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              if (icon != null) ...[
+                Container(
+                  width: 29,
+                  height: 29,
+                  decoration: BoxDecoration(
+                    color: iconBackground ?? AppColors.hint,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(icon, size: 18, color: Colors.white),
+                ),
+                const SizedBox(width: 13),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 17,
+                  letterSpacing: -0.4,
+                  color: color ?? Colors.black,
+                ),
+              ),
+              if (!centered) ...[
+                const Spacer(),
+                const Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: Color(0xFFC4C4C7),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 

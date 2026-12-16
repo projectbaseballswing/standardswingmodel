@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
@@ -166,7 +167,19 @@ def list_user_swings(
         raise HTTPException(404, "사용자를 찾을 수 없습니다.")
 
     display_time = func.coalesce(Swing.recorded_at, Swing.created_at)
-    stmt = select(Swing).where(Swing.user_id == user_id)
+    # result 전체(관절·모션 시계열, 건당 수십 KB)를 끌어오면 기록이 많은 달은
+    # 응답이 수십 초 걸린다. 목록에 필요한 컬럼과 result의 두 필드만 조회한다.
+    stmt = select(
+        Swing.analysis_id,
+        Swing.recorded_at,
+        Swing.created_at,
+        Swing.status,
+        Swing.video_storage_path,
+        Swing.video_delete_requested_at,
+        Swing.video_deleted_at,
+        Swing.result["overall"].label("overall"),
+        Swing.result["thumbnail"].label("thumbnail"),
+    ).where(Swing.user_id == user_id)
     year_month = None
     if year is not None and month is not None:
         # 사용자가 보는 달력(기본 KST)의 월 경계를 UTC로 변환하여 필터링한다.
@@ -177,9 +190,14 @@ def list_user_swings(
         stmt = stmt.where(display_time >= start, display_time < end)
         year_month = f"{year:04d}-{month:02d}"
 
-    rows = db.scalars(
-        stmt.order_by(display_time.desc(), Swing.created_at.desc(), Swing.analysis_id.desc())
-    ).all()
+    rows = [
+        # 기존 헬퍼(_overall_score/_thumbnail_url/video_status)를 그대로 쓰도록
+        # 필요한 필드만 담은 가벼운 객체로 감싼다.
+        SimpleNamespace(**row._mapping, result={"overall": row.overall, "thumbnail": row.thumbnail})
+        for row in db.execute(
+            stmt.order_by(display_time.desc(), Swing.created_at.desc(), Swing.analysis_id.desc())
+        )
+    ]
     return SwingListResponse(
         user_id=user_id,
         year_month=year_month,

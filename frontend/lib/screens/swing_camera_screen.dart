@@ -1,6 +1,7 @@
 import 'dart:math' show pi;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -212,7 +213,7 @@ class _SwingCameraScreenState extends State<SwingCameraScreen>
   Widget _preview() {
     if (_initializing) {
       return const Center(
-        child: CircularProgressIndicator(color: Colors.white),
+        child: CupertinoActivityIndicator(color: Colors.white),
       );
     }
     if (_error != null) {
@@ -440,9 +441,14 @@ class _ReviewScreenState extends State<SwingVideoReviewScreen> {
       canPop: !_uploading,
       child: Scaffold(
         backgroundColor: Colors.black,
+        // 어두운 화면용 내비게이션 바(구분선 없음, 흰 글자·아이콘).
         appBar: AppBar(
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,
+          shape: const Border(),
+          iconTheme: const IconThemeData(color: Colors.white),
+          titleTextStyle: Theme.of(context).appBarTheme.titleTextStyle
+              ?.copyWith(color: Colors.white),
           title: const Text('촬영 확인'),
         ),
         body: SafeArea(
@@ -496,9 +502,8 @@ class _ReviewScreenState extends State<SwingVideoReviewScreen> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(
+                                child: CupertinoActivityIndicator(
                                   color: Colors.white,
-                                  strokeWidth: 2,
                                 ),
                               )
                             : const Text('분석 요청'),
@@ -514,29 +519,36 @@ class _ReviewScreenState extends State<SwingVideoReviewScreen> {
     );
   }
 
+  // iOS 세그먼트 컨트롤(어두운 배경용). 업로드 중에는 바꿀 수 없다.
   Widget _handednessSelector() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
         children: [
-          const Text('타격', style: TextStyle(color: Colors.white70)),
+          const Text(
+            '타격',
+            style: TextStyle(color: Colors.white70, fontSize: 15),
+          ),
           const SizedBox(width: 16),
-          _choice('우타', !_isLeft, () => setState(() => _isLeft = false)),
-          const SizedBox(width: 8),
-          _choice('좌타', _isLeft, () => setState(() => _isLeft = true)),
+          Expanded(
+            child: IgnorePointer(
+              ignoring: _uploading,
+              child: CupertinoSlidingSegmentedControl<bool>(
+                groupValue: _isLeft,
+                backgroundColor: const Color(0x3D767680),
+                thumbColor: const Color(0xFF636366),
+                onValueChanged: (value) {
+                  if (value != null) setState(() => _isLeft = value);
+                },
+                children: const {
+                  false: _SegmentLabel('우타'),
+                  true: _SegmentLabel('좌타'),
+                },
+              ),
+            ),
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _choice(String label, bool selected, VoidCallback onTap) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: _uploading ? null : (_) => onTap(),
-      selectedColor: AppColors.primary,
-      backgroundColor: Colors.white12,
-      labelStyle: TextStyle(color: selected ? Colors.white : Colors.white70),
     );
   }
 }
@@ -547,7 +559,7 @@ class _ReviewScreenState extends State<SwingVideoReviewScreen> {
 
 /// 촬영 전 보여주는 2단계 가이드 팝업.
 /// 1/2: 측면에서 촬영 → 2/2: 전신이 나오도록 촬영.
-/// 상단 X 를 누르면 종료 확인 팝업을 띄우고, 확인 시 가이드를 닫는다.
+/// 상단 X 를 누르면 확인 없이 가이드를 바로 닫는다.
 class CameraGuideDialog extends StatefulWidget {
   const CameraGuideDialog({super.key});
 
@@ -583,48 +595,6 @@ class _CameraGuideDialogState extends State<CameraGuideDialog> {
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
-    }
-  }
-
-  // X: 종료할지 한 번 더 확인.
-  Future<void> _confirmExit() async {
-    final exit = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.sports_baseball, color: AppColors.primary, size: 36),
-            SizedBox(height: 12),
-            Text(
-              '촬영 가이드를 종료할까요?',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            SizedBox(height: 8),
-            Text(
-              '가이드를 종료하면 정확한 분석이\n어려울 수 있어요.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.hint, fontSize: 13),
-            ),
-          ],
-        ),
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('취소', style: TextStyle(color: AppColors.hint)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text('종료하기'),
-          ),
-        ],
-      ),
-    );
-    if (exit == true && mounted) {
-      Navigator.of(context).pop(); // 가이드 자체를 닫는다.
     }
   }
 
@@ -688,7 +658,8 @@ class _CameraGuideDialogState extends State<CameraGuideDialog> {
             child: IconButton(
               padding: EdgeInsets.zero,
               icon: const Icon(Icons.close),
-              onPressed: _confirmExit,
+              // X: 확인 없이 가이드를 바로 닫는다.
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ),
         ],
@@ -989,4 +960,24 @@ class _FramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }

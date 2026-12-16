@@ -13,6 +13,7 @@ import 'package:swing_analysis/route_observer.dart';
 import 'package:swing_analysis/screens/swing_list_screen.dart';
 import 'package:swing_analysis/screens/swing_trend_screen.dart';
 import 'package:swing_analysis/widgets/swing_trend_chart.dart';
+import 'package:swing_analysis/widgets/app_tab_shell.dart';
 
 void main() {
   testWidgets(
@@ -67,15 +68,36 @@ void main() {
         initialLocation: '/swings',
         observers: [swingRouteObserver],
         routes: [
-          GoRoute(
-            path: '/swings',
-            builder: (_, _) =>
-                SwingListScreen(repository: repo, videoApi: videoApi),
-          ),
-          GoRoute(
-            path: '/swings/trend',
-            builder: (_, _) =>
-                SwingTrendScreen(repository: repo, clock: () => now),
+          StatefulShellRoute.indexedStack(
+            builder: (_, _, shell) => AppTabShell(shell: shell),
+            branches: [
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/swings',
+                    builder: (_, _) =>
+                        SwingListScreen(repository: repo, videoApi: videoApi),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/swings/trend',
+                    builder: (_, _) =>
+                        SwingTrendScreen(repository: repo, clock: () => now),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/profile',
+                    builder: (_, _) => const SizedBox(),
+                  ),
+                ],
+              ),
+            ],
           ),
           GoRoute(
             path: '/analyses/:id',
@@ -88,11 +110,13 @@ void main() {
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       await tester.pumpAndSettle();
       Future<void> assertTrend() async {
-        await tester.tap(find.text('스윙 추이'));
+        await tester.tap(find.text('추이'));
         await tester.pumpAndSettle();
         final points = tester
             .widget<SwingTrendChart>(find.byType(SwingTrendChart))
-            .points;
+            .days
+            .expand((d) => d.swings)
+            .toList();
         expect(points, hasLength(1));
         expect(points.single.analysisId, 'kept-analysis');
         expect(points.single.score, 82.4);
@@ -100,7 +124,7 @@ void main() {
       }
 
       await assertTrend();
-      await tester.tap(find.byTooltip('스윙 기록으로'));
+      await tester.tap(find.text('기록'));
       await tester.pumpAndSettle();
       final menu = find.byKey(const ValueKey('video-menu-kept-analysis'));
       await tester.ensureVisible(menu);
@@ -117,12 +141,14 @@ void main() {
       expect(
         tester
             .widget<SwingTrendChart>(find.byType(SwingTrendChart))
-            .points
+            .days
+            .single
+            .swings
             .single
             .videoStatus,
         'deleted',
       );
-      await tester.tap(find.byTooltip('스윙 기록으로'));
+      await tester.tap(find.text('기록'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('원본 삭제됨'));
       await tester.tap(find.text('원본 삭제됨'));

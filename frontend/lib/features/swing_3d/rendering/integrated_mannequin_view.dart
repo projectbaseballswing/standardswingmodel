@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:three_js/three_js.dart' as three;
 import '../domain/head_policy.dart';
 import 'mannequin_style.dart';
@@ -185,7 +185,7 @@ class _MannequinViewState extends State<MannequinView> {
       loadingWidget: const ColoredBox(
         color: Color(0xFF000000 | MannequinStyle.background),
         child: Center(
-          child: CircularProgressIndicator(
+          child: CupertinoActivityIndicator(
             color: Color(0xFF000000 | MannequinStyle.body),
           ),
         ),

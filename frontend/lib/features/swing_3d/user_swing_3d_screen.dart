@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../api/pose_3d_api.dart';
@@ -175,7 +177,7 @@ class _UserSwing3dScreenState extends State<UserSwing3dScreen> {
         title: const Text('내 스윙 3D'),
         leading: IconButton(
           tooltip: '피드백으로 돌아가기',
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/swings'),
         ),
@@ -186,7 +188,7 @@ class _UserSwing3dScreenState extends State<UserSwing3dScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_loading) const CircularProgressIndicator(),
+              if (_loading) const CircularProgressIndicator.adaptive(),
               const SizedBox(height: 16),
               Text(
                 _error?.message ??
@@ -211,6 +213,132 @@ class _UserSwing3dScreenState extends State<UserSwing3dScreen> {
                   onPressed: () => context.go('/login'),
                   child: const Text('로그인'),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 종합 피드백의 칸 안에 넣는 3D 미리보기.
+///
+/// 분석의 3D 좌표를 불러와(생성 중이면 주기적으로 다시 확인) 컨트롤 없는 3D 장면을 그린다.
+/// [time] 이 바뀌면 그 시각(영상 재생 위치, 초)의 자세를 보여준다.
+class UserSwing3dPreview extends StatefulWidget {
+  const UserSwing3dPreview({
+    super.key,
+    required this.analysisId,
+    required this.time,
+    this.api,
+    this.sceneBuilder,
+    this.onDuration,
+    this.pollInterval = const Duration(seconds: 3),
+  });
+
+  final String analysisId;
+  final ValueListenable<double> time;
+  final Pose3dApi? api;
+  final SwingSceneBuilder? sceneBuilder;
+
+  /// 3D 클립 길이(초)를 알게 되면 알려준다. 영상이 없을 때 바 길이로 쓴다.
+  final ValueChanged<double>? onDuration;
+  final Duration pollInterval;
+
+  @override
+  State<UserSwing3dPreview> createState() => _UserSwing3dPreviewState();
+}
+
+class _UserSwing3dPreviewState extends State<UserSwing3dPreview> {
+  late final Pose3dApi _api;
+  Pose3dResponse? _response;
+  Pose3dException? _error;
+  Timer? _poll;
+  int _generation = 0, _pollCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.api ?? Pose3dApi();
+    _load();
+  }
+
+  Future<void> _load() async {
+    _poll?.cancel();
+    final generation = ++_generation;
+    try {
+      final response = await _api.fetch(widget.analysisId);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _response = response;
+        _error = null;
+      });
+      final clip = response.clip;
+      if (clip != null) widget.onDuration?.call(clip.duration);
+      if (response.pending && _pollCount++ < 60) {
+        _poll = Timer(widget.pollInterval, _load);
+      }
+    } on Pose3dException catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = error);
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(
+        () => _error = const Pose3dException(
+          'invalid_response',
+          '3D 데이터를 표시할 수 없어요',
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _poll?.cancel();
+    if (widget.api == null) _api.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clip = _response?.clip;
+    if (clip != null) {
+      return Swing3dScreen(
+        key: ValueKey('preview:${widget.analysisId}'),
+        embedded: true,
+        loader: () async => clip,
+        externalTime: widget.time,
+        sceneBuilder: widget.sceneBuilder,
+        handedness: clip.handedness,
+      );
+    }
+    final pending = _error == null && (_response == null || _response!.pending);
+    return ColoredBox(
+      color: const Color(0xFF1F2A3C),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (pending)
+                const CupertinoActivityIndicator(color: Colors.white70)
+              else
+                const Icon(
+                  CupertinoIcons.cube_box,
+                  color: Colors.white54,
+                  size: 30,
+                ),
+              const SizedBox(height: 8),
+              Text(
+                pending
+                    ? (_response == null ? '3D 불러오는 중' : '3D 생성 중')
+                    : (_error?.message ?? '3D 데이터가 없어요'),
+                key: const Key('pose-3d-preview-status'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+              ),
             ],
           ),
         ),
