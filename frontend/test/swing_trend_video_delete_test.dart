@@ -114,7 +114,9 @@ void main() {
         await tester.pumpAndSettle();
         final points = tester
             .widget<SwingTrendChart>(find.byType(SwingTrendChart))
-            .points;
+            .days
+            .expand((d) => d.swings)
+            .toList();
         expect(points, hasLength(1));
         expect(points.single.analysisId, 'kept-analysis');
         expect(points.single.score, 82.4);
@@ -139,7 +141,9 @@ void main() {
       expect(
         tester
             .widget<SwingTrendChart>(find.byType(SwingTrendChart))
-            .points
+            .days
+            .single
+            .swings
             .single
             .videoStatus,
         'deleted',
