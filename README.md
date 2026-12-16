@@ -13,7 +13,7 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 ## 목차
 
 1. [무엇을 하나요](#무엇을-하나요)
-2. [주요 화면](#주요-화면)
+2. [앱 화면 설명](#앱-화면-설명)
 3. [시스템 구조](#시스템-구조)
 4. [기술 스택](#기술-스택)
 5. [분석 파이프라인 (model 0.2)](#분석-파이프라인-model-02)
@@ -37,20 +37,86 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 | **Compare** | 업로드 후 결과 대기 | 프로 기준 대비 종합 점수, 관절별 비교, 구간별(스트라이드 → 팔로우스루) 비교, 속도 지표 |
 | **Improve** | 결과 확인 | AI 코치 문장(문제 → 원인 → 교정 → 추천 훈련), 종합 피드백 화면 안의 3D 스윙 보기, 스윙 점수 추이 |
 
-## 주요 화면
+## 앱 화면 설명
+
+앱은 하단 탭 3개(기록 · 추이 · 프로필)로 나뉘고, 스윙 하나를 열면 종합 피드백 → 관절별 분석 / 구간별 피드백 순서로 내려가며 볼 수 있어요. 아래 순서는 최종 발표의 기능 시연(F1–F5)을 따랐고, 화면은 현재 앱(PR #104 기준)이에요.
+
+### F1. 스윙 촬영 · 스윙 기록
+
+스윙을 찍거나 영상을 올리면, 분석 결과가 날짜별로 쌓여요.
+
+1. 영상을 촬영하거나 불러온 뒤 좌타 / 우타를 골라 분석을 요청해요. 분석은 서버에서 백그라운드로 돌아가요.
+2. 지난 스윙은 달력에서 날짜별로 보고, 목록 보기로도 바꿀 수 있어요.
+3. 각 기록의 상태가 `분석 중` → `분석 완료 · 점수`로 바뀌어요.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/app/01-swing-list.png" alt="스윙 기록" width="180"><br><sub>스윙 기록</sub></td>
-    <td align="center"><img src="docs/images/app/02-overall-feedback.png" alt="종합 피드백 · 3D 스윙" width="180"><br><sub>종합 피드백 · 3D 스윙</sub></td>
-    <td align="center"><img src="docs/images/app/03-ai-coach.png" alt="AI 코치의 한마디" width="180"><br><sub>AI 코치의 한마디</sub></td>
-    <td align="center"><img src="docs/images/app/04-joint-analysis.png" alt="관절별 분석" width="180"><br><sub>관절별 분석</sub></td>
+    <td align="center"><img src="docs/images/app/01-swing-list.png" alt="스윙 기록 (달력)" width="220"><br><sub>스윙 기록 (달력)</sub></td>
   </tr>
+</table>
+
+### F2. 종합 피드백
+
+프로 기준 모델과 비교한 점수 하나와, 지난번 스윙보다 무엇이 달라졌는지를 보여줘요.
+
+1. 100점 만점의 전체 스윙 점수와 신뢰도. 자세 점수(70%)와 속도 점수(30%)를 따로 보여줘요.
+2. 지난 스윙 대비 개선된 부분 / 개선이 필요한 부분 / 유지된 부분.
+3. 속도와 타이밍: 손 속도, 골반 회전 속도, 어깨 회전 속도를 기준과 비교해요.
+4. 내 스윙 영상과 3D 스윙을 나란히 놓고, 바를 움직이면 두 화면이 같은 시점으로 함께 움직여요.
+
+**AI 코치의 한마디**: 주요 강점 · 우선 개선점 · 다음에 볼 곳(세부 분석 정보)을 짧게 정리해 줘요.
+
+<table>
   <tr>
-    <td align="center"><img src="docs/images/app/05-joint-graph.png" alt="관절 각도 그래프" width="180"><br><sub>관절 각도 그래프</sub></td>
-    <td align="center"><img src="docs/images/app/06-joint-coaching.png" alt="관절별 4단 코칭" width="180"><br><sub>관절별 4단 코칭</sub></td>
-    <td align="center"><img src="docs/images/app/07-phase-feedback.png" alt="구간별 피드백" width="180"><br><sub>구간별 피드백</sub></td>
-    <td align="center"><img src="docs/images/app/08-swing-trend.png" alt="스윙 추이" width="180"><br><sub>스윙 추이</sub></td>
+    <td align="center"><img src="docs/images/app/02-overall-feedback.png" alt="종합 피드백 · 3D 스윙" width="220"><br><sub>종합 피드백 · 3D 스윙</sub></td>
+    <td align="center"><img src="docs/images/app/03-ai-coach.png" alt="AI 코치의 한마디" width="220"><br><sub>AI 코치의 한마디</sub></td>
+  </tr>
+</table>
+
+### F3. 관절별 분석
+
+부위를 골라 들어가면, 어느 각도가 기준과 다른지 정확히 볼 수 있어요.
+
+1. 오른팔 · 왼팔 · 몸통 · 오른다리 · 왼다리마다 점수와 상태(잘함 / 개선 필요 / 측정 확인 필요).
+2. 앞팔 팔꿈치 각도처럼 부위 안의 세부 항목을 기준과 비교하고, 점수를 깎은 비중을 막대로 보여줘요.
+3. 세부 항목을 누르면 스윙 단계별 각도 변화를 기준 평균(±편차 밴드)과 내 측정값으로 겹쳐 보여주고, 그래프의 세로선을 움직이면 영상도 그 시점으로 이동해요.
+
+**AI 코치의 한마디**: 관절 그래프가 보여주는 내용을 무엇이 아쉬운지 · 왜 그럴까요 · 이렇게 고쳐봐요 · 추천 훈련 4단으로 풀어 줘요.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app/04-joint-analysis.png" alt="관절별 분석" width="220"><br><sub>관절별 분석</sub></td>
+    <td align="center"><img src="docs/images/app/05-joint-graph.png" alt="단계별 각도 그래프" width="220"><br><sub>단계별 각도 그래프</sub></td>
+    <td align="center"><img src="docs/images/app/06-joint-coaching.png" alt="관절별 코칭" width="220"><br><sub>관절별 코칭</sub></td>
+  </tr>
+</table>
+
+### F4. 구간별 피드백
+
+스트라이드 · 착지 후 준비 · 스윙 · 팔로우스루 4구간마다 점수를 보여줘요.
+
+1. 구간별 점수와 한 줄 요약.
+2. 구간을 고르면 그 구간에서 기준과 가장 많이 다른 관절(주요 관절 차이)을 보여줘요.
+3. 착지 · 스윙 시작 · 팔로우 끝 같은 주요 동작 시점을 임팩트 기준(ms)으로 보여줘요.
+
+**AI 코치의 한마디**: 구간마다 눈에 띄는 점과 이렇게 해보세요를 알려줘요.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app/07-phase-feedback.png" alt="구간별 피드백" width="220"><br><sub>구간별 피드백</sub></td>
+  </tr>
+</table>
+
+### F5. 스윙 추이
+
+시간이 지나며 점수가 어떻게 바뀌는지 볼 수 있어요.
+
+1. 최근 1주 · 최근 1개월 · 전체 기간으로 종합 점수 추이와 분석 기록 수, 평균 점수, 첫 기록 대비 변화를 보여줘요.
+2. 그래프의 점(하루 평균 점수)을 누르면 그날의 기록이 아래에 나오고, 거기서 해당 분석을 열 수 있어요.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app/08-swing-trend.png" alt="스윙 추이" width="220"><br><sub>스윙 추이</sub></td>
   </tr>
 </table>
 
@@ -356,18 +422,25 @@ cd frontend && flutter test --no-pub
 팀 **도재정** · 컴퓨터공학과 졸업프로젝트 (AIML Application Project 2)
 · 기간 2026.03.02 – 2026.11.25 · 지도교수 박준철 교수님
 
-- **오재은** (팀장) [@3405000](https://github.com/3405000)
-  - V2 기준 모델 설계
-  - YOLO 객체 감지
-  - 백엔드 API
-  - UI 디자인
-- **김도현** [@Dorami-world](https://github.com/Dorami-world)
-  - MediaPipe 스켈레톤
-  - DTW 기준 템플릿
-  - 백엔드
-  - 3D 스윙
-- **이유정** [@yuzomi2](https://github.com/yuzomi2)
-  - V1 기준 모델 설계
-  - 데이터 전처리
-  - 프론트엔드
-  - LLM 코칭
+<table align="center">
+<tr>
+<td align="center" width="220">
+<a href="https://github.com/3405000"><img src="https://github.com/3405000.png" alt="오재은" width="100" /></a><br />
+<b>오재은</b> (팀장)<br />
+<a href="https://github.com/3405000">@3405000</a><br /><br />
+<sub>V2 기준 모델 설계<br />YOLO 객체 감지<br />백엔드 API<br />UI 디자인</sub>
+</td>
+<td align="center" width="220">
+<a href="https://github.com/Dorami-world"><img src="https://github.com/Dorami-world.png" alt="김도현" width="100" /></a><br />
+<b>김도현</b><br />
+<a href="https://github.com/Dorami-world">@Dorami-world</a><br /><br />
+<sub>MediaPipe 스켈레톤<br />DTW 기준 템플릿<br />백엔드<br />3D 스윙</sub>
+</td>
+<td align="center" width="220">
+<a href="https://github.com/yuzomi2"><img src="https://github.com/yuzomi2.png" alt="이유정" width="100" /></a><br />
+<b>이유정</b><br />
+<a href="https://github.com/yuzomi2">@yuzomi2</a><br /><br />
+<sub>V1 기준 모델 설계<br />데이터 전처리<br />프론트엔드<br />LLM 코칭</sub>
+</td>
+</tr>
+</table>
