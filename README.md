@@ -13,18 +13,19 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 ## 목차
 
 1. [무엇을 하나요](#무엇을-하나요)
-2. [시스템 구조](#시스템-구조)
-3. [기술 스택](#기술-스택)
-4. [분석 파이프라인 (model 0.2)](#분석-파이프라인-model-02)
-5. [점수 계산](#점수-계산)
-6. [검증 결과](#검증-결과)
-7. [v1.0 → v2.0: 왜 바꿨나](#v10--v20-왜-바꿨나)
-8. [디렉터리 구조](#디렉터리-구조)
-9. [실행 방법](#실행-방법)
-10. [API 요약](#api-요약)
-11. [테스트와 CI](#테스트와-ci)
-12. [한계와 다음 과제](#한계와-다음-과제)
-13. [팀원 소개](#팀원-소개)
+2. [주요 화면](#주요-화면)
+3. [시스템 구조](#시스템-구조)
+4. [기술 스택](#기술-스택)
+5. [분석 파이프라인 (model 0.2)](#분석-파이프라인-model-02)
+6. [점수 계산](#점수-계산)
+7. [검증 결과](#검증-결과)
+8. [v1.0 → v2.0: 왜 바꿨나](#v10--v20-왜-바꿨나)
+9. [디렉터리 구조](#디렉터리-구조)
+10. [실행 방법](#실행-방법)
+11. [API 요약](#api-요약)
+12. [테스트와 CI](#테스트와-ci)
+13. [한계와 다음 과제](#한계와-다음-과제)
+14. [팀원 소개](#팀원-소개)
 
 ---
 
@@ -35,6 +36,23 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 | **Record** | 앱에서 스윙을 촬영하거나 갤러리에서 고르고, 좌타/우타를 선택 | 스윙 기록을 달력·목록으로 보관 |
 | **Compare** | 업로드 후 결과 대기 | 프로 기준 대비 종합 점수, 관절별 비교, 구간별(스트라이드 → 팔로우스루) 비교, 속도 지표 |
 | **Improve** | 결과 확인 | AI 코치 문장(문제 → 원인 → 교정 → 추천 훈련), 종합 피드백 화면 안의 3D 스윙 보기, 스윙 점수 추이 |
+
+## 주요 화면
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app/01-swing-list.png" alt="스윙 기록" width="180"><br><sub>스윙 기록</sub></td>
+    <td align="center"><img src="docs/images/app/02-overall-feedback.png" alt="종합 피드백 · 3D 스윙" width="180"><br><sub>종합 피드백 · 3D 스윙</sub></td>
+    <td align="center"><img src="docs/images/app/03-ai-coach.png" alt="AI 코치의 한마디" width="180"><br><sub>AI 코치의 한마디</sub></td>
+    <td align="center"><img src="docs/images/app/04-joint-analysis.png" alt="관절별 분석" width="180"><br><sub>관절별 분석</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/app/05-joint-graph.png" alt="관절 각도 그래프" width="180"><br><sub>관절 각도 그래프</sub></td>
+    <td align="center"><img src="docs/images/app/06-joint-coaching.png" alt="관절별 4단 코칭" width="180"><br><sub>관절별 4단 코칭</sub></td>
+    <td align="center"><img src="docs/images/app/07-phase-feedback.png" alt="구간별 피드백" width="180"><br><sub>구간별 피드백</sub></td>
+    <td align="center"><img src="docs/images/app/08-swing-trend.png" alt="스윙 추이" width="180"><br><sub>스윙 추이</sub></td>
+  </tr>
+</table>
 
 ## 시스템 구조
 
