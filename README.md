@@ -1,4 +1,8 @@
-# standardswingmodel
+<p align="center">
+  <img src="frontend/assets/icon/app_icon.png" alt="SwingLab 로고" width="180">
+</p>
+
+# SwingLab · standardswingmodel
 
 > 스마트폰으로 찍은 타격 영상 하나로, 프로 타자 약 800개 스윙에서 만든 기준 모델과 내 스윙을 비교해
 > 관절별·구간별 점수와 교정 피드백을 돌려주는 야구 스윙 분석 서비스입니다.
@@ -30,7 +34,7 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 |---|---|---|
 | **Record** | 앱에서 스윙을 촬영하거나 갤러리에서 고르고, 좌타/우타를 선택 | 스윙 기록을 달력·목록으로 보관 |
 | **Compare** | 업로드 후 결과 대기 | 프로 기준 대비 종합 점수, 관절별 비교, 구간별(스트라이드 → 팔로우스루) 비교, 속도 지표 |
-| **Improve** | 결과 확인 | AI 코치 문장(문제 → 원인 → 교정 → 추천 훈련), 3D 스윙 뷰어, 스윙 점수 추이 |
+| **Improve** | 결과 확인 | AI 코치 문장(문제 → 원인 → 교정 → 추천 훈련), 종합 피드백 화면 안의 3D 스윙 보기, 스윙 점수 추이 |
 
 ## 시스템 구조
 
@@ -45,7 +49,7 @@ Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐�
 
 | 영역 | 사용 기술 |
 |---|---|
-| 모바일 앱 | Flutter(Dart SDK ^3.12, CI는 Flutter 3.44.9), go_router, camera, image_picker, video_player, three_js(3D 뷰어) |
+| 모바일 앱 | Flutter(Dart SDK ^3.12, CI는 Flutter 3.44.9), go_router, camera, image_picker, video_player, three_js(3D 뷰어), flutter_secure_storage(로그인 세션 유지), Pretendard 폰트 |
 | 백엔드 | Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, psycopg 3, bcrypt |
 | 저장소 | PostgreSQL(Supabase), Supabase Storage(private bucket, signed URL) |
 | 영상·포즈 | OpenCV, Ultralytics YOLO(자체 라벨로 학습한 `weights/custom_yolo_model5.pt`), MediaPipe Pose Landmarker |
@@ -174,7 +178,10 @@ distance = sqrt( Σ_p w_p · Σ(z_p²) / Σ_p w_p · N_p )     # N_p = 그 구�
 ### 5. AI 코칭 (선택 기능)
 
 - 분석 결과(종합·부위·구간 점수와 근거)를 LLM에 넣고, `문제 → 원인 → 교정 → 추천 훈련` 4단 JSON만 돌려받도록 스키마로 강제합니다(`feedback/llm_coach.py`).
-- 기본값은 꺼짐(`OPENAI_COACHING_ENABLED=0`)입니다. 켜도 **사용자 동의**(`/api/me/coaching-consent`)와 **검토 저장소**가 준비돼야 생성하고, 검토 전 후보는 화면에 내보내지 않습니다.
+- 기본 범위(`OPENAI_COACHING_SCOPE=full`)에서는 종합·부위 코칭에 더해 관절별 해설과 구간별 한 줄·팁까지 생성합니다. `overall`로 낮추면 종합·부위만 만듭니다.
+- **기준 흐름 해설**: "꼬임이 좋아요" 같은 막연한 말을 막으려고, 관절마다 스윙에서 하는 역할과 값이 커지고 작아질 때 몸이 어떻게 되는지를 사람이 쓴 고정 문장(`feedback/reference_guide.py`)으로 넣습니다. 구간마다 기준이 실제로 어떻게 변하는지는 기준 모델 숫자에서 계산합니다(`feedback/coaching_evidence.py`).
+- 추론 강도는 기본 `low`(`OPENAI_REASONING_EFFORT`)입니다. 모델 기본값에서는 관절·구간 생성이 30초 안팎 걸렸고, `low`에서는 약 12~13초입니다.
+- 기본값은 꺼짐(`OPENAI_COACHING_ENABLED=0`)입니다. 켜도 **사용자 동의**(`/api/me/coaching-consent`)와 **검토 저장소**가 준비돼야 생성하고, 검토 전 후보는 화면에 내보내지 않습니다. `OPENAI_COACHING_AUTO_APPROVE=1`이면 사람 검토 없이 생성 즉시 승인합니다(기본 꺼짐).
 - 생성 실패나 비활성 상태에서는 기존 규칙 기반 문장을 씁니다.
 
 ## 검증 결과
@@ -264,7 +271,10 @@ Windows PowerShell에서는 `.\.venv\Scripts\Activate.ps1`, `Copy-Item .env.exam
 | `SWING_MOCK` | `1`이면 모델 추론 생략 |
 | `SWING_MAX_UPLOAD_MB` | 업로드 상한(기본 200MB). 허용 확장자 mp4/mov/avi/mkv/m4v |
 | `SWING_CORS_ORIGINS` | 배포 시 프론트 origin을 정확히 지정 |
-| `OPENAI_API_KEY`, `OPENAI_COACHING_ENABLED`, `OPENAI_MODEL` | LLM 코칭(기본 꺼짐) |
+| `OPENAI_API_KEY`, `OPENAI_COACHING_ENABLED`, `OPENAI_MODEL` | LLM 코칭(기본 꺼짐, 모델 기본 `gpt-6-luna`) |
+| `OPENAI_COACHING_SCOPE` | `full`(기본, 관절·구간 해설 포함) 또는 `overall` |
+| `OPENAI_REASONING_EFFORT` | 추론 강도 `none`/`low`/`medium`/`high` (기본 `low`) |
+| `OPENAI_COACHING_AUTO_APPROVE` | `1`이면 검토 없이 자동 승인(기본 `0`) |
 
 ### Flutter 앱
 
