@@ -746,6 +746,7 @@ class _ContributionCard extends StatelessWidget {
           // 설명은 ⓘ 를 눌렀을 때만 펼친다.
           const InfoHeader(
             title: '점수 영향도',
+            buttonKey: Key('score-contribution-info'),
             style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
             explanation:
                 '이 부위에서 신뢰도가 낮아 제외된 항목을 뺀 뒤, '

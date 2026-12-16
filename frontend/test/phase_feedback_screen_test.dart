@@ -58,14 +58,11 @@ Future<void> show(WidgetTester tester, OverallFeedback f) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> selectPhase(
-  WidgetTester tester,
-  String key, {
-  bool step = false,
-}) async {
+Future<void> selectPhase(WidgetTester tester, String key) async {
   await tester.drag(find.byType(ListView), const Offset(0, 3000));
   await tester.pumpAndSettle();
-  final selector = find.byKey(ValueKey('phase-${step ? 'step' : 'card'}-$key'));
+  // 구간 선택은 2×2 구간 카드로만 한다(번호 스텝퍼는 없앴다).
+  final selector = find.byKey(ValueKey('phase-card-$key'));
   await tester.scrollUntilVisible(selector, 180);
   await tester.tap(selector);
   await tester.pumpAndSettle();
@@ -95,7 +92,7 @@ void main() {
       expect(find.textContaining('이전 점수'), findsNothing);
       expect(find.textContaining('이전 스윙 대비'), findsNothing);
       expect(find.text('점수 변화'), findsNothing);
-      await selectPhase(tester, 'stride', step: true);
+      await selectPhase(tester, 'stride');
       expect(find.byKey(const ValueKey('phase-detail-stride')), findsOneWidget);
       expect(find.text('앞팔 팔꿈치'), findsNothing);
       expect(tester.takeException(), isNull);

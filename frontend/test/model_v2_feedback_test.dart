@@ -362,6 +362,10 @@ void main() {
       await tester.scrollUntilVisible(find.byType(PhaseMetrics), 200);
       expect(find.text('75.1'), findsWidgets);
       await tester.scrollUntilVisible(find.byType(SwingEventsCard), 200);
+      // 주요 동작 시점은 캡션을 눌러 펼친다.
+      expect(find.textContaining('앞발 착지: 임팩트 전 300 ms'), findsNothing);
+      await tester.tap(find.byKey(const Key('swing-events-toggle')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('앞발 착지: 임팩트 전 300 ms'), findsOneWidget);
       expect(find.textContaining('팔로우 종료: 임팩트 후 300 ms'), findsOneWidget);
       expect(find.textContaining('로딩 시작:'), findsNothing);

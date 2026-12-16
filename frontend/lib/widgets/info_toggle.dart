@@ -3,36 +3,32 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// 카드 제목 옆의 ⓘ 도움말 버튼. 누르면 제목 아래 설명을 펼치거나 접는다.
-class InfoToggle extends StatelessWidget {
-  const InfoToggle({
-    super.key,
-    required this.open,
-    required this.onTap,
-    this.tooltip = '설명 보기',
-  });
+/// 카드 제목 오른쪽 끝의 ⓘ 도움말 버튼.
+///
+/// 누르면 아이콘 바로 아래(공간이 없으면 위)에 작은 말풍선이 뜬다.
+/// 버튼은 없고, 말풍선 바깥 아무 곳이나 누르면 사라진다.
+class InfoButton extends StatelessWidget {
+  const InfoButton({super.key, required this.text, this.label = '설명 보기'});
 
-  final bool open;
-  final VoidCallback onTap;
-  final String tooltip;
+  final String text;
+
+  /// 스크린리더용 이름.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Icon(
-              open ? CupertinoIcons.info_circle_fill : CupertinoIcons.info_circle,
-              size: 18,
-              color: open ? AppColors.primary : AppColors.hint,
-            ),
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showInfoPopover(context, text),
+        child: const Padding(
+          padding: EdgeInsets.fromLTRB(8, 4, 0, 4),
+          child: Icon(
+            CupertinoIcons.info_circle,
+            size: 19,
+            color: AppColors.hint,
           ),
         ),
       ),
@@ -40,70 +36,112 @@ class InfoToggle extends StatelessWidget {
   }
 }
 
-/// [InfoToggle] 로 펼친 설명 문단(연한 회색 박스).
-class InfoText extends StatelessWidget {
-  const InfoText(this.text, {super.key});
+/// [anchorContext] 위젯 근처에 설명 말풍선을 띄운다. 바깥을 누르면 닫힌다.
+Future<void> showInfoPopover(BuildContext anchorContext, String text) {
+  final box = anchorContext.findRenderObject() as RenderBox?;
+  final overlay =
+      Navigator.of(anchorContext).overlay?.context.findRenderObject()
+          as RenderBox?;
+  if (box == null || overlay == null) return Future.value();
+  final anchor = Rect.fromPoints(
+    box.localToGlobal(Offset.zero, ancestor: overlay),
+    box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
+  );
+  return showGeneralDialog<void>(
+    context: anchorContext,
+    barrierDismissible: true,
+    barrierLabel: '닫기',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 140),
+    pageBuilder: (context, _, _) => _Popover(anchor: anchor, text: text),
+    transitionBuilder: (context, animation, _, child) => FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+      child: child,
+    ),
+  );
+}
 
+class _Popover extends StatelessWidget {
+  const _Popover({required this.anchor, required this.text});
+
+  final Rect anchor;
   final String text;
+
+  static const double _margin = 16;
+  static const double _maxWidth = 300;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.fieldFill,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 13,
-          height: 1.45,
-          color: AppColors.subtitle,
+    final screen = MediaQuery.sizeOf(context);
+    final width = (screen.width - _margin * 2).clamp(0.0, _maxWidth);
+    // 아이콘 오른쪽 끝에 맞춰 붙이되 화면 밖으로 나가지 않게.
+    final left = (anchor.right - width).clamp(
+      _margin,
+      screen.width - width - _margin,
+    );
+    // 아래 공간이 부족하면 위로 띄운다.
+    final below = screen.height - anchor.bottom > 220;
+    return Stack(
+      children: [
+        Positioned(
+          left: left,
+          width: width,
+          top: below ? anchor.bottom + 6 : null,
+          bottom: below ? null : screen.height - anchor.top + 6,
+          child: Container(
+            key: const Key('info-popover'),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x29000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: AppColors.subtitle,
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
-/// 제목 + ⓘ 버튼 + (눌렀을 때) 설명. 설명을 기본으로 숨기는 카드 머리글.
-class InfoHeader extends StatefulWidget {
+/// 제목 + 오른쪽 끝 ⓘ 버튼. 설명은 ⓘ 를 눌렀을 때 말풍선으로 보인다.
+class InfoHeader extends StatelessWidget {
   const InfoHeader({
     super.key,
     required this.title,
     required this.explanation,
+    this.buttonKey,
     this.style = const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
   });
 
   final String title;
   final String explanation;
+  final Key? buttonKey;
   final TextStyle style;
 
   @override
-  State<InfoHeader> createState() => _InfoHeaderState();
-}
-
-class _InfoHeaderState extends State<InfoHeader> {
-  bool _open = false;
-
-  @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Row(
-          children: [
-            Text(widget.title, style: widget.style),
-            InfoToggle(
-              tooltip: '${widget.title} 설명',
-              open: _open,
-              onTap: () => setState(() => _open = !_open),
-            ),
-          ],
-        ),
-        if (_open) InfoText(widget.explanation),
+        Expanded(child: Text(title, style: style)),
+        if (explanation.isNotEmpty)
+          InfoButton(key: buttonKey, text: explanation, label: '$title 설명'),
       ],
     );
   }

@@ -51,9 +51,10 @@ void main() {
         ),
       ),
     );
-    expect(find.text('기준 130°'), findsOneWidget);
+    expect(find.text('프로 평균 130°'), findsOneWidget);
     expect(find.text('나 152°'), findsOneWidget);
-    expect(find.text('기준보다 더 펴져 있어요'), findsOneWidget);
+    expect(find.text('22° 더 펴짐'), findsOneWidget);
+    expect(find.text('프로 범위'), findsOneWidget);
     expect(find.text('← 더 굽혀짐'), findsOneWidget);
     expect(find.text('더 펴짐 →'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -517,21 +517,13 @@ class _PlaceholderThumb extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 전체 스윙 점수 카드
 // ---------------------------------------------------------------------------
-class _ScoreCard extends StatefulWidget {
+class _ScoreCard extends StatelessWidget {
   const _ScoreCard({required this.feedback});
 
   final OverallFeedback feedback;
 
   @override
-  State<_ScoreCard> createState() => _ScoreCardState();
-}
-
-class _ScoreCardState extends State<_ScoreCard> {
-  bool _showExplanation = false;
-
-  @override
   Widget build(BuildContext context) {
-    final feedback = widget.feedback;
     final delta = feedback.totalDelta;
     final hasSubScores =
         feedback.postureScore != null || feedback.speedScore != null;
@@ -539,25 +531,12 @@ class _ScoreCardState extends State<_ScoreCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 제목 + (?) : 누르면 점수 산출 방식(자세+손 속도) 설명을 펼친다.
-          Row(
-            children: [
-              const Text(
-                '전체 스윙 점수',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              if (feedback.scoreExplanation.isNotEmpty)
-                InfoToggle(
-                  key: const Key('score-evidence'),
-                  tooltip: '점수 산출 방식',
-                  open: _showExplanation,
-                  onTap: () =>
-                      setState(() => _showExplanation = !_showExplanation),
-                ),
-            ],
+          // 제목 + 오른쪽 끝 ⓘ : 누르면 점수 산출 방식(자세+손 속도)을 말풍선으로.
+          InfoHeader(
+            title: '전체 스윙 점수',
+            explanation: feedback.scoreExplanation,
+            buttonKey: const Key('score-evidence'),
           ),
-          if (_showExplanation)
-            InfoText(feedback.scoreExplanation),
           const SizedBox(height: 10),
           Text(
             reliabilityLabel(feedback.reliability),
@@ -598,8 +577,11 @@ class _ScoreCardState extends State<_ScoreCard> {
                   style: TextStyle(fontSize: 12, color: _gray),
                 ),
                 if (delta != null) ...[
-                  const SizedBox(width: 8),
-                  _DeltaBadge(delta: delta),
+                  // 변화가 0(표시 기준)이면 ▲/▼ 배지는 숨긴다.
+                  if (feedbackNumber(delta.abs()) != '0') ...[
+                    const SizedBox(width: 8),
+                    _DeltaBadge(delta: delta),
+                  ],
                   const SizedBox(width: 8),
                   Text(
                     '(이전 ${feedback.previousTotalScore}점)',
@@ -609,34 +591,6 @@ class _ScoreCardState extends State<_ScoreCard> {
               ],
             ),
           ),
-          if (hasSubScores) ...[
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _SubScore(
-                    label: '자세',
-                    weight: feedback.confirmedComposite ? '70%' : '',
-                    score: feedback.postureScore,
-                    note: feedback.postureCapped
-                        ? '상한 40점 적용 · 몸통 회전 부족'
-                        : '프로 선수 자세와 얼마나 비슷한지',
-                    capped: feedback.postureCapped,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _SubScore(
-                    label: '속도',
-                    weight: feedback.confirmedComposite ? '30%' : '',
-                    score: feedback.speedScore,
-                    note: '임팩트 주변 최대 손 속도 · 프로 중앙값 80점',
-                  ),
-                ),
-              ],
-            ),
-          ],
           const SizedBox(height: 10),
           // 요약 분홍 박스
           Container(
@@ -662,6 +616,34 @@ class _ScoreCardState extends State<_ScoreCard> {
               ),
             ),
           ),
+          if (hasSubScores) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _SubScore(
+                    label: '자세',
+                    weight: feedback.confirmedComposite ? '70%' : '',
+                    score: feedback.postureScore,
+                    note: feedback.postureCapped
+                        ? '상한 40점 적용 · 몸통 회전 부족'
+                        : '프로 선수 자세와 얼마나 비슷한지',
+                    capped: feedback.postureCapped,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SubScore(
+                    label: '속도',
+                    weight: feedback.confirmedComposite ? '30%' : '',
+                    score: feedback.speedScore,
+                    note: '스윙 시점의 최대 손 속도',
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -903,7 +885,7 @@ class _CategoryCardState extends State<_CategoryCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 헤더: 아이콘 + 제목 + (N곳 ▼/▲)
+          // 헤더: 아이콘 + 제목. 나머지 항목은 맨 아래 'N개 더보기'로 펼친다.
           Row(
             children: [
               Icon(tone.icon, size: 18, color: tone.color),
@@ -916,30 +898,6 @@ class _CategoryCardState extends State<_CategoryCard> {
                   color: tone.color,
                 ),
               ),
-              const Spacer(),
-              if (hasMore)
-                GestureDetector(
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  child: Row(
-                    children: [
-                      Text(
-                        '${spec.items.length}곳',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: tone.color,
-                        ),
-                      ),
-                      Icon(
-                        _expanded
-                            ? Icons.keyboard_arrow_up
-                            : Icons.keyboard_arrow_down,
-                        size: 18,
-                        color: tone.color,
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 4),
@@ -951,6 +909,35 @@ class _CategoryCardState extends State<_CategoryCard> {
                 color: Color(0xFFEDEDED),
               ),
             _ItemRow(item: visible[i], tone: spec.tone, limited: spec.limited),
+          ],
+          if (hasMore) ...[
+            const Divider(height: 20, thickness: 0.6, color: Color(0xFFEDEDED)),
+            GestureDetector(
+              key: Key('category-more-${spec.title}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _expanded ? '접기' : '${spec.items.length - 1}개 더보기',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.hint,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    _expanded
+                        ? CupertinoIcons.chevron_up
+                        : CupertinoIcons.chevron_down,
+                    size: 13,
+                    color: AppColors.hint,
+                  ),
+                ],
+              ),
+            ),
           ],
         ],
       ),

@@ -65,8 +65,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('63%'), 150);
     // 설명은 ⓘ 를 눌러야 펼쳐진다.
     expect(find.textContaining('비교 범위가 달라요'), findsNothing);
-    await tester.ensureVisible(find.byTooltip('점수 영향도 설명'));
-    await tester.tap(find.byTooltip('점수 영향도 설명'));
+    await tester.ensureVisible(find.byKey(const Key('score-contribution-info')));
+    await tester.tap(find.byKey(const Key('score-contribution-info')));
     await tester.pumpAndSettle();
     expect(find.textContaining('비교 범위가 달라요'), findsOneWidget);
     expect(find.text('63%'), findsOneWidget);

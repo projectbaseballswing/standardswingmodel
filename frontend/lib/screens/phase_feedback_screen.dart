@@ -137,12 +137,7 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
                 const SizedBox(height: 14),
                 _OverallScoreCard(feedback: _feedback),
                 const SizedBox(height: 14),
-                _PhaseStepper(
-                  phases: _phases,
-                  selected: _selected,
-                  onSelect: _select,
-                ),
-                const SizedBox(height: 14),
+                // 2×2 구간 카드가 곧 구간 선택 버튼이다(번호 = 스윙 순서).
                 _PhaseGrid(
                   phases: _phases,
                   selected: _selected,
@@ -169,7 +164,7 @@ class _PhaseFeedbackScreenState extends State<PhaseFeedbackScreen> {
                   number: _selected + 1,
                 ),
                 if (_feedback.events.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   SwingEventsCard(events: _feedback.events),
                 ],
               ],
@@ -256,126 +251,6 @@ class _OverallScoreCard extends StatelessWidget {
                   style: const TextStyle(fontSize: 12, color: AppColors.hint),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 구간 스텝퍼 (번호 + 연결선)
-// ---------------------------------------------------------------------------
-class _PhaseStepper extends StatelessWidget {
-  const _PhaseStepper({
-    required this.phases,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final List<AnalysisPhase> phases;
-  final int selected;
-  final ValueChanged<int> onSelect;
-
-  static const _circle = 28.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Card(
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final nodeW = c.maxWidth / phases.length;
-          final inset = nodeW / 2;
-          return SizedBox(
-            height: 62,
-            child: Stack(
-              children: [
-                // 노드 중심을 잇는 연결선.
-                Positioned(
-                  left: inset,
-                  right: inset,
-                  top: _circle / 2 - 1,
-                  child: Container(height: 2, color: const Color(0xFFE6E6E6)),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < phases.length; i++)
-                      SizedBox(
-                        width: nodeW,
-                        child: _StepNode(
-                          key: ValueKey('phase-step-${phases[i].key}'),
-                          phase: phases[i],
-                          number: i + 1,
-                          selected: selected == i,
-                          onTap: () => onSelect(i),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _StepNode extends StatelessWidget {
-  const _StepNode({
-    super.key,
-    required this.phase,
-    required this.number,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AnalysisPhase phase;
-  final int number;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _badgeColor(phase);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: _PhaseStepper._circle,
-            height: _PhaseStepper._circle,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              // 선택한 구간은 같은 색의 연한 테두리를 한 겹 더 두른다.
-              boxShadow: selected
-                  ? [BoxShadow(color: _softColor(phase), spreadRadius: 3)]
-                  : null,
-            ),
-            child: Text(
-              '$number',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            phase.name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9,
-              height: 1.1,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? color : AppColors.hint,
-            ),
           ),
         ],
       ),

@@ -73,6 +73,10 @@ void main() {
       await tester.tap(find.byKey(const Key('score-evidence')));
       await tester.pumpAndSettle();
       expect(find.textContaining('80.4점(70%)'), findsOneWidget);
+      // 말풍선은 바깥을 누르면 닫힌다.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('info-popover')), findsNothing);
       expect(find.text('AI 코치의 한마디'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
