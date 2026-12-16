@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -42,7 +43,6 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
   DateTime? _selectedDay;
 
   // 우측 상단 프로필 아바타 hover 상태(웹/데스크톱에서 마우스 올렸을 때).
-  bool _avatarHovering = false;
 
   @override
   void initState() {
@@ -57,7 +57,7 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = ModalRoute.of(context);
+    final route = outermostRoute(context);
     if (route != _route) {
       swingRouteObserver.unsubscribe(this);
       _route = route;
@@ -172,22 +172,22 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
     final token = Session.instance.accessToken;
     setState(() => _busyVideoIds.add(swing.analysisId));
     try {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showCupertinoDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => CupertinoAlertDialog(
           title: const Text('원본 영상 삭제'),
           content: const Text(
             '원본 영상을 삭제하시겠습니까? 삭제한 영상은 복구할 수 없지만 분석 점수와 3D 스윙 기록은 유지됩니다.',
           ),
           actions: [
-            TextButton(
+            CupertinoDialogAction(
               onPressed: () => Navigator.pop(context, false),
               child: const Text('취소'),
             ),
-            TextButton(
+            CupertinoDialogAction(
               key: const ValueKey('confirm-original-video-delete'),
+              isDestructiveAction: true,
               onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
               child: const Text('삭제'),
             ),
           ],
@@ -260,7 +260,6 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
           ),
         ),
       ),
-      bottomNavigationBar: _bottomNav(),
     );
   }
 
@@ -268,7 +267,7 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
     if (_loading) {
       return const SizedBox(
         height: _daySectionHeight,
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: CircularProgressIndicator.adaptive()),
       );
     }
     if (_error != null) {
@@ -288,107 +287,65 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
     return _daySection(selected, daySwings);
   }
 
-  // 상단: 프로필 아바타 + "N월" + 목록/추가 아이콘.
+  // 상단: iOS 큰 제목("N월") + 이전/다음 달 + 촬영(+) 버튼.
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 8, 17, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(20, 12, 12, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _avatarHovering = true),
-              onExit: (_) => setState(() => _avatarHovering = false),
-              child: GestureDetector(
-                onTap: _openProfile,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    // hover 시 테두리 강조 + 은은한 그림자로 눌리는 느낌.
-                    border: Border.all(
-                      color: _avatarHovering
-                          ? AppColors.primary
-                          : Colors.transparent,
-                      width: 2,
-                    ),
-                    boxShadow: _avatarHovering
-                        ? [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Stack(
-                    children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: AppColors.fieldFill,
-                        backgroundImage: Session.instance.profileImage != null
-                            ? MemoryImage(Session.instance.profileImage!)
-                            : null,
-                        child: Session.instance.profileImage == null
-                            ? const Icon(Icons.person, color: AppColors.hint)
-                            : null,
-                      ),
-                      // hover 시 살짝 어두운 오버레이로 클릭 가능함을 표시.
-                      if (_avatarHovering)
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black.withValues(alpha: 0.06),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+          // 연도는 올해가 아닐 때만 보조로 표시.
+          if (_month.year != DateTime.now().year) ...[
+            Text(
+              '${_month.year}년 ',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: AppColors.hint,
               ),
             ),
+          ],
+          Text(
+            '${_month.month}월',
+            style: const TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              // 연도는 올해가 아닐 때만 보조로 표시.
-              if (_month.year != DateTime.now().year) ...[
-                Text(
-                  '${_month.year}년 ',
-                  style: const TextStyle(fontSize: 15, color: AppColors.hint),
-                ),
-              ],
-              Text(
-                '${_month.month}월',
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              _compactIcon(Icons.chevron_left, () => _changeMonth(-1), 24),
-              _compactIcon(Icons.chevron_right, () => _changeMonth(1), 24),
-              const Spacer(),
-              _compactIcon(Icons.format_list_bulleted, () {
-                // TODO(next): 리스트(목록형) 보기 전환.
-              }, 28),
-              const SizedBox(width: 8),
-              _compactIcon(Icons.add, _openCamera, 30),
-            ],
+          const SizedBox(width: 4),
+          _compactIcon(
+            CupertinoIcons.chevron_left,
+            () => _changeMonth(-1),
+            22,
+            tooltip: '이전 달',
           ),
+          _compactIcon(
+            CupertinoIcons.chevron_right,
+            () => _changeMonth(1),
+            22,
+            tooltip: '다음 달',
+          ),
+          const Spacer(),
+          _compactIcon(CupertinoIcons.add, _openCamera, 28, tooltip: '스윙 촬영'),
         ],
       ),
     );
   }
 
-  Widget _compactIcon(IconData icon, VoidCallback onPressed, double size) {
+  Widget _compactIcon(
+    IconData icon,
+    VoidCallback onPressed,
+    double size, {
+    String? tooltip,
+  }) {
     return IconButton(
-      icon: Icon(icon, size: size, color: Colors.black),
+      tooltip: tooltip,
+      icon: Icon(icon, size: size, color: AppColors.primary),
       onPressed: onPressed,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
     );
   }
 
@@ -628,7 +585,12 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
                 Container(
                   width: _thumbWidth,
                   height: _thumbHeight,
-                  color: AppColors.fieldFill,
+                  // iOS 사진 앱처럼 모서리를 둥글게 자른다.
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: AppColors.fieldFill,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child:
                       swing.videoStatus == 'deleted' ||
                           swing.videoStatus == 'deleting'
@@ -671,7 +633,7 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
                           padding: EdgeInsets.all(12),
                           child: SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(
+                            child: CircularProgressIndicator.adaptive(
                               strokeWidth: 2,
                               semanticsLabel: '원본 영상 삭제 처리 중',
                             ),
@@ -747,33 +709,4 @@ class _SwingListScreenState extends State<SwingListScreen> with RouteAware {
 
   // 스윙 촬영 화면으로 이동.
   void _openCamera() => context.push('/swings/camera');
-
-  // 프로필 화면으로 이동(우측 상단 아바타 / 하단 "프로필" 탭).
-  // 프로필에서 사진을 바꾸고 돌아오면 상단 아바타에 반영되도록 갱신한다.
-  Future<void> _openProfile() async {
-    await context.push('/profile');
-    if (mounted) setState(() {});
-  }
-
-  Widget _bottomNav() {
-    return BottomNavigationBar(
-      currentIndex: 0,
-      selectedItemColor: AppColors.primary,
-      unselectedItemColor: AppColors.hint,
-      type: BottomNavigationBarType.fixed,
-      onTap: (index) {
-        if (index == 0) _openCamera();
-        if (index == 1) context.push('/swings/trend');
-        if (index == 2) _openProfile();
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.videocam_outlined),
-          label: '스윙 촬영',
-        ),
-        BottomNavigationBarItem(icon: Icon(Icons.show_chart), label: '스윙 추이'),
-        BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: '프로필'),
-      ],
-    );
-  }
 }

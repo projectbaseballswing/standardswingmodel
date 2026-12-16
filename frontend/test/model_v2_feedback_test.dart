@@ -344,6 +344,11 @@ void main() {
       expect(requests.where((uri) => uri.path.endsWith('/video')).length, 1);
       expect(find.byType(PhaseMetrics), findsNothing);
       await tester.ensureVisible(find.byType(SpeedFeedbackCard));
+      // 속도와 타이밍은 맨 아래 캡션을 눌러 펼친다.
+      expect(find.text('내 26.7 body/s / 기준 18 body/s'), findsNothing);
+      await tester.tap(find.byKey(const Key('speed-timing-toggle')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(SpeedFeedbackCard));
       expect(find.text('내 26.7 body/s / 기준 18 body/s'), findsOneWidget);
       expect(find.textContaining('체장 기준 상대속도'), findsOneWidget);
       await tester.tap(find.text('구간별 피드백 보기'));

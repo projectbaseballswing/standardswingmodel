@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,7 +7,6 @@ import '../data/session.dart';
 import '../data/swing_repository.dart';
 import '../models/swing.dart';
 import '../models/swing_trend.dart';
-import '../route_observer.dart';
 import '../theme/app_theme.dart';
 import '../widgets/swing_trend_chart.dart';
 
@@ -19,9 +19,8 @@ class SwingTrendScreen extends StatefulWidget {
   State<SwingTrendScreen> createState() => _SwingTrendScreenState();
 }
 
-class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
+class _SwingTrendScreenState extends State<SwingTrendScreen> {
   late final SwingRepository _repository;
-  ModalRoute<dynamic>? _route;
   List<Swing> _swings = [];
   SwingTrendPeriod _period = SwingTrendPeriod.month;
   String? _selectedId, _error, _userId, _token;
@@ -48,24 +47,21 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
     _load();
   }
 
+  // 이 화면이 다시 보이는 순간(다른 탭에서 돌아오거나, 위에 열린 상세 화면을
+  // 닫았을 때) 새로 불러온다. 숨겨진 화면은 TickerMode 가 꺼진다.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (_route != route) {
-      swingRouteObserver.unsubscribe(this);
-      _route = route;
-      if (route != null) swingRouteObserver.subscribe(this, route);
-    }
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _visible == false) _load();
+    _visible = visible;
   }
 
-  @override
-  void didPopNext() => _load();
+  bool? _visible;
 
   @override
   void dispose() {
     Session.instance.removeListener(_sessionChanged);
-    swingRouteObserver.unsubscribe(this);
     if (widget.repository == null) _repository.dispose();
     super.dispose();
   }
@@ -125,19 +121,23 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
         points.lastOrNull;
     final descending = points.reversed.toList();
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: AppColors.groupedBackground,
       appBar: AppBar(
         title: const Text('스윙 추이'),
-        leading: IconButton(
-          tooltip: '스윙 기록으로',
-          onPressed: _backToList,
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-        ),
+        // 탭의 첫 화면이면 뒤로가기 없이 탭 바로 이동한다(iOS 탭 구조).
+        automaticallyImplyLeading: false,
+        leading: context.canPop()
+            ? IconButton(
+                tooltip: '스윙 기록으로',
+                onPressed: _backToList,
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+              )
+            : null,
         actions: [
           IconButton(
             tooltip: '새로고침',
             onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(CupertinoIcons.refresh),
           ),
         ],
       ),
@@ -172,35 +172,39 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final period in SwingTrendPeriod.values)
-                                ChoiceChip(
-                                  key: ValueKey('trend-period-${period.name}'),
-                                  label: Text(period.label),
-                                  selected: _period == period,
-                                  selectedColor: AppColors.primary.withValues(
-                                    alpha: .10,
+                          // iOS 세그먼트 컨트롤로 기간을 고른다.
+                          SizedBox(
+                            width: double.infinity,
+                            child: CupertinoSlidingSegmentedControl<
+                              SwingTrendPeriod
+                            >(
+                              groupValue: _period,
+                              onValueChanged: (period) {
+                                if (period == null) return;
+                                setState(() {
+                                  _period = period;
+                                  _selectedId = null;
+                                });
+                              },
+                              children: {
+                                for (final period in SwingTrendPeriod.values)
+                                  period: Padding(
+                                    key: ValueKey('trend-period-${period.name}'),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      period.label,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: _period == period
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
                                   ),
-                                  labelStyle: TextStyle(
-                                    color: _period == period
-                                        ? AppColors.primary
-                                        : AppColors.gray600,
-                                  ),
-                                  side: BorderSide(
-                                    color: _period == period
-                                        ? AppColors.primary
-                                        : AppColors.line,
-                                  ),
-                                  showCheckmark: false,
-                                  onSelected: (_) => setState(() {
-                                    _period = period;
-                                    _selectedId = null;
-                                  }),
-                                ),
-                            ],
+                              },
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -219,7 +223,7 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
                   if (_loading)
                     const SliverFillRemaining(
                       hasScrollBody: false,
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(child: CircularProgressIndicator.adaptive()),
                     )
                   else if (_error != null)
                     _message(
@@ -436,27 +440,6 @@ class _SwingTrendScreenState extends State<SwingTrendScreen> with RouteAware {
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 1,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.hint,
-        type: BottomNavigationBarType.fixed,
-        onTap: (index) {
-          if (index == 0) context.push('/swings/camera');
-          if (index == 2) context.push('/profile');
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.videocam_outlined),
-            label: '스윙 촬영',
-          ),
-          BottomNavigationBarItem(icon: Icon(Icons.show_chart), label: '스윙 추이'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: '프로필',
-          ),
-        ],
       ),
     );
   }

@@ -175,7 +175,7 @@ class _UserSwing3dScreenState extends State<UserSwing3dScreen> {
         title: const Text('내 스윙 3D'),
         leading: IconButton(
           tooltip: '피드백으로 돌아가기',
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/swings'),
         ),
@@ -186,7 +186,7 @@ class _UserSwing3dScreenState extends State<UserSwing3dScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_loading) const CircularProgressIndicator(),
+              if (_loading) const CircularProgressIndicator.adaptive(),
               const SizedBox(height: 16),
               Text(
                 _error?.message ??

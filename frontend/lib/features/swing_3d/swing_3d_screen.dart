@@ -494,7 +494,7 @@ class _Swing3dScreenState extends State<Swing3dScreen>
         title: const Text('3D 스윙 상세'),
         leading: IconButton(
           tooltip: '피드백으로 돌아가기',
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -549,7 +549,7 @@ class _Swing3dScreenState extends State<Swing3dScreen>
                       if (_loading)
                         const Padding(
                           padding: EdgeInsets.all(60),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(child: CircularProgressIndicator.adaptive()),
                         )
                       else if (_loadError != null) ...[
                         const Text(

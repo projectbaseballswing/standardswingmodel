@@ -668,10 +668,36 @@ class PhaseDeviation {
     this.diff,
     this.zScore,
     this.description = '',
+    this.userValue,
+    this.referenceValue,
+    this.referenceStd,
+    this.unit = '',
+    this.lowerLabel = '',
+    this.higherLabel = '',
   });
   final String joint;
   final String name;
   final String direction;
+
+  /// 이 구간에서의 내 평균값 / 기준(프로) 평균 / 기준 표준편차. 없으면 null.
+  /// 리포트 joints[].phases[] 의 user_mean / reference_mean / reference_std.
+  final double? userValue;
+  final double? referenceValue;
+  final double? referenceStd;
+
+  /// 값 단위. 'deg'(각도) 또는 'body'(체장 기준 상대 거리).
+  final String unit;
+
+  /// 값이 작아질 때 / 커질 때의 의미(예: '더 굽혀져 있어요' / '더 펴져 있어요').
+  final String lowerLabel;
+  final String higherLabel;
+
+  /// 기준과 내 값을 점으로 비교해 그릴 수 있는지.
+  bool get hasValues =>
+      userValue != null &&
+      referenceValue != null &&
+      referenceStd != null &&
+      referenceStd! > 0;
   final String? directionText;
   final String level;
   final double? diff;

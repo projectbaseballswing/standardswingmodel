@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../models/feedback.dart';
@@ -31,7 +32,9 @@ class PhaseMetrics extends StatelessWidget {
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
         _hint(
-          '프로 기준 스윙과 비교한 차이예요. 막대가 길수록 기준에서 많이 벗어난 거예요(색: 초록 양호·주황 주의·빨강 경고).',
+          phase.deviations.any((d) => d.hasValues)
+              ? '회색 띠는 프로 선수들의 보통 범위, 세로선은 기준(평균), 점은 내 자세예요. 점 색: 초록 양호·주황 주의·빨강 경고.'
+              : '프로 기준 스윙과 비교한 차이예요. 막대가 길수록 기준에서 많이 벗어난 거예요(색: 초록 양호·주황 주의·빨강 경고).',
         ),
         for (final deviation in phase.deviations)
           _DeviationRow(deviation: deviation),
@@ -50,6 +53,7 @@ class _DeviationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (deviation.hasValues) return _DeviationDotRow(deviation: deviation);
     final color = _devColor(deviation.level, deviation.zScore);
     final label =
         deviation.directionText ?? _directionLabel(deviation.direction);
@@ -100,6 +104,254 @@ class _DeviationRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// '주요 관절 차이' 한 줄(값이 있을 때): 기준 범위 띠 위에 기준(세로선)과 내 값(점)을 찍는다.
+///
+///   앞팔 팔꿈치 각도                    [더 펴져 있어요]
+///          기준 130°        나 152°
+///   ──────[████|████]────────●─────
+///   ← 더 굽혀짐                더 펴짐 →
+class _DeviationDotRow extends StatelessWidget {
+  const _DeviationDotRow({required this.deviation});
+  final PhaseDeviation deviation;
+
+  static const double _trackHeight = 8;
+  static const double _labelHeight = 16;
+  static const double _dot = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = deviation;
+    final user = d.userValue!, ref = d.referenceValue!, std = d.referenceStd!;
+    final color = _devColor(d.level, d.zScore);
+    final status = d.direction == 'similar'
+        ? '기준과 비슷해요'
+        : (d.directionText ?? _directionLabel(d.direction));
+    // 축 범위: 기준을 가운데 두고, 기준 범위(±2.5σ)와 내 값이 모두 들어오게.
+    final half = [std * 2.5, (user - ref).abs() * 1.25].reduce(
+      (a, b) => a > b ? a : b,
+    );
+    final lo = ref - half, hi = ref + half;
+    double frac(double v) => ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  d.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (d.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                d.description,
+                style: const TextStyle(fontSize: 10.5, color: AppColors.hint),
+              ),
+            ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, box) {
+              final w = box.maxWidth;
+              final refX = frac(ref) * w;
+              final userX = frac(user) * w;
+              final bandL = frac(ref - std) * w, bandR = frac(ref + std) * w;
+              // 두 라벨이 겹치면 위아래로 나눈다.
+              final apart = (userX - refX).abs() > 64;
+              Widget label(String text, double x, Color c, {bool bold = false}) {
+                const lw = 80.0;
+                final left = (x - lw / 2).clamp(0.0, w - lw);
+                return Positioned(
+                  left: left,
+                  width: lw,
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.3,
+                      color: c,
+                      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                );
+              }
+
+              final trackTop = apart ? _labelHeight + 2 : _labelHeight * 2 + 2;
+              return SizedBox(
+                height: trackTop + _dot + 2,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // 라벨: 기준(회색), 나(색).
+                    if (apart) ...[
+                      label('기준 ${_fmt(ref, d.unit)}', refX, AppColors.hint),
+                      label('나 ${_fmt(user, d.unit)}', userX, color, bold: true),
+                    ] else ...[
+                      label('기준 ${_fmt(ref, d.unit)}', refX, AppColors.hint),
+                      Positioned(
+                        top: _labelHeight,
+                        left: 0,
+                        right: 0,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            SizedBox(height: _labelHeight, width: w),
+                            label(
+                              '나 ${_fmt(user, d.unit)}',
+                              userX,
+                              color,
+                              bold: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    // 트랙
+                    Positioned(
+                      top: trackTop + (_dot - _trackHeight) / 2,
+                      left: 0,
+                      right: 0,
+                      child: Container(
+                        height: _trackHeight,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F0F3),
+                          borderRadius: BorderRadius.circular(_trackHeight),
+                        ),
+                      ),
+                    ),
+                    // 기준 범위 띠(평균 ± 표준편차)
+                    Positioned(
+                      top: trackTop + (_dot - _trackHeight) / 2,
+                      left: bandL,
+                      width: (bandR - bandL).clamp(2.0, w),
+                      child: Container(
+                        height: _trackHeight,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD9D9DE),
+                          borderRadius: BorderRadius.circular(_trackHeight),
+                        ),
+                      ),
+                    ),
+                    // 기준 평균 세로선
+                    Positioned(
+                      top: trackTop - 2,
+                      left: refX - 1,
+                      child: Container(
+                        width: 2,
+                        height: _dot + 4,
+                        color: const Color(0xFF8E8E93),
+                      ),
+                    ),
+                    // 내 값 점
+                    Positioned(
+                      top: trackTop,
+                      left: (userX - _dot / 2).clamp(0.0, w - _dot),
+                      child: Container(
+                        width: _dot,
+                        height: _dot,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x33000000), blurRadius: 3),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          if (d.lowerLabel.isNotEmpty && d.higherLabel.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '← ${_short(d.lowerLabel)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.hint,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${_short(d.higherLabel)} →',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.hint,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 값 표시: 각도는 정수 + °, 체장 기준 거리는 소수 둘째 자리.
+String _fmt(double v, String unit) => switch (unit) {
+  'deg' => '${v.round()}°',
+  _ => v.toStringAsFixed(2),
+};
+
+/// 축 끝 라벨용으로 '~있어요/~해요' 같은 어미를 줄인다. 예) '더 펴져 있어요' → '더 펴짐'.
+String _short(String label) {
+  var t = label.trim();
+  for (final (from, to) in const [
+    ('져 있어요', '짐'), // 더 펴져 있어요 → 더 펴짐
+    (' 있어요', ''), // 더 열려 있어요 → 더 열려
+    ('낮아요', '낮음'),
+    ('높아요', '높음'),
+  ]) {
+    if (t.endsWith(from)) {
+      t = t.substring(0, t.length - from.length) + to;
+      break;
+    }
+  }
+  return t;
 }
 
 String _directionLabel(String direction) => switch (direction) {
@@ -201,35 +453,83 @@ class SwingEventsCard extends StatelessWidget {
   }
 }
 
-class SpeedFeedbackCard extends StatelessWidget {
+/// 속도와 타이밍. 흰 카드 없이 화면 맨 아래 캡션처럼 두고, 눌러서 펼쳐 본다.
+class SpeedFeedbackCard extends StatefulWidget {
   const SpeedFeedbackCard({super.key, required this.metrics});
   final List<SpeedMetric> metrics;
 
   @override
-  Widget build(BuildContext context) => _MetricCard(
-    title: '속도와 타이밍',
-    children: [
-      for (final metric in metrics) ...[
-        const SizedBox(height: 10),
-        Text(
-          metric.name,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+  State<SpeedFeedbackCard> createState() => _SpeedFeedbackCardState();
+}
+
+class _SpeedFeedbackCardState extends State<SpeedFeedbackCard> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = widget.metrics;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          key: const Key('speed-timing-toggle'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Row(
+              children: [
+                const Text(
+                  '속도와 타이밍',
+                  style: TextStyle(fontSize: 13, color: AppColors.hint),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _open
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 13,
+                  color: AppColors.hint,
+                ),
+              ],
+            ),
+          ),
         ),
-        _note(
-          '내 ${_value(metric.user, metric.unit)} / 기준 ${_value(metric.reference, metric.unit)}',
-        ),
-        if (!metric.available)
-          _note('분석 불가')
-        else if (metric.user == null)
-          _note('측정값이 제공되지 않았습니다.'),
-        _note(reliabilityLabel(metric.reliability)),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final metric in metrics) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    metric.name,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.subtitle,
+                    ),
+                  ),
+                  _hint(
+                    '내 ${_value(metric.user, metric.unit)} / 기준 ${_value(metric.reference, metric.unit)}',
+                  ),
+                  if (!metric.available)
+                    _hint('분석 불가')
+                  else if (metric.user == null)
+                    _hint('측정값이 제공되지 않았습니다.'),
+                  _hint(reliabilityLabel(metric.reliability)),
+                ],
+                if (metrics.any((m) => m.unit == 'body/s')) ...[
+                  const SizedBox(height: 8),
+                  _hint('body/s는 체장 기준 상대속도입니다. 실제 이동 속도(m/s, km/h)가 아닙니다.'),
+                ],
+              ],
+            ),
+          ),
       ],
-      if (metrics.any((m) => m.unit == 'body/s')) ...[
-        const SizedBox(height: 10),
-        _note('body/s는 체장 기준 상대속도입니다. 실제 이동 속도(m/s, km/h)가 아닙니다.'),
-      ],
-    ],
-  );
+    );
+  }
 }
 
 String _value(double? value, String unit) =>

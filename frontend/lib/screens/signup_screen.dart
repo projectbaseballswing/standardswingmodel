@@ -253,7 +253,7 @@ class _SignupScreenState extends State<SignupScreen> {
               ],
               const SizedBox(height: 24),
               Material(
-                color: const Color(0xFFF7F7F7),
+                color: AppColors.groupedBackground,
                 borderRadius: BorderRadius.circular(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

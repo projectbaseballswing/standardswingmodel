@@ -247,7 +247,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('coaching-review-notice')),
       );
-      expect(find.text('검토가 완료된 GPT 코칭입니다.'), findsOneWidget);
+      expect(find.text('검토가 완료된 GPT 코칭입니다.'), findsNothing);
       expect(find.text('우선 개선점'), findsOneWidget);
       expect(find.text('SYNTHETIC APPROVED ACTION'), findsOneWidget);
       expect(find.text('세부 분석 정보'), findsOneWidget);

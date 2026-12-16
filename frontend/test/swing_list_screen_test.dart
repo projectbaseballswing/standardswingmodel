@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -114,8 +115,8 @@ void main() {
       final now = DateTime.now();
       await showList(tester, repository);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
-      expect(find.byType(BottomNavigationBar), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.chevron_left), findsOneWidget);
+      expect(find.byTooltip('스윙 촬영'), findsOneWidget);
       expect(requests.single.url.queryParameters['year'], '${now.year}');
       expect(requests.single.url.queryParameters['month'], '${now.month}');
       pending.complete(listing([]));
@@ -136,13 +137,13 @@ void main() {
       final now = DateTime.now();
       await showList(tester, repository);
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.tap(find.byIcon(CupertinoIcons.chevron_left));
       await tester.pumpAndSettle();
       final previous = DateTime(now.year, now.month - 1);
       expect(requests.last.url.queryParameters['year'], '${previous.year}');
       expect(requests.last.url.queryParameters['month'], '${previous.month}');
       expect(find.text('${previous.month}월 1일'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
       await tester.pumpAndSettle();
       expect(requests.length, 3);
       expect(find.text('${now.month}월 ${now.day}일'), findsOneWidget);
@@ -268,9 +269,9 @@ void main() {
           return response.future;
         });
         await showList(tester, repository);
-        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
         await tester.pump();
-        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
         await tester.pump();
         expect(responses.length, 3);
         final query = requests.last.url.queryParameters;
@@ -388,7 +389,7 @@ void main() {
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       await tester.pumpAndSettle();
       expect(calls, 1);
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(find.byIcon(CupertinoIcons.add));
       await tester.pumpAndSettle();
       await tester.tap(find.text('review'));
       await tester.pumpAndSettle();

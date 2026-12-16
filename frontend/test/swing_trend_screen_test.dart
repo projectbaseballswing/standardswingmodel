@@ -13,6 +13,7 @@ import 'package:swing_analysis/route_observer.dart';
 import 'package:swing_analysis/screens/swing_list_screen.dart';
 import 'package:swing_analysis/screens/swing_trend_screen.dart';
 import 'package:swing_analysis/theme/app_theme.dart';
+import 'package:swing_analysis/widgets/app_tab_shell.dart';
 
 final now = DateTime(2026, 11, 11, 15);
 Map<String, Object?> record(
@@ -49,13 +50,36 @@ Future<void> show(
     initialLocation: fromList ? '/swings' : '/swings/trend',
     observers: [swingRouteObserver],
     routes: [
-      GoRoute(
-        path: '/swings',
-        builder: (_, _) => SwingListScreen(repository: repo),
-      ),
-      GoRoute(
-        path: '/swings/trend',
-        builder: (_, _) => SwingTrendScreen(repository: repo, clock: () => now),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppTabShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/swings',
+                builder: (_, _) => SwingListScreen(repository: repo),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/swings/trend',
+                builder: (_, _) =>
+                    SwingTrendScreen(repository: repo, clock: () => now),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (_, _) =>
+                    const Scaffold(body: Text('profile destination')),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/analyses/:id',
@@ -79,10 +103,6 @@ Future<void> show(
         path: '/swings/camera',
         builder: (_, _) => const Scaffold(body: Text('camera destination')),
       ),
-      GoRoute(
-        path: '/profile',
-        builder: (_, _) => const Scaffold(body: Text('profile destination')),
-      ),
     ],
   );
   addTearDown(router.dispose);
@@ -105,15 +125,16 @@ void main() {
     () => Session.instance.signIn('tester', accessToken: 'test-only-token'),
   );
   tearDown(Session.instance.clear);
-  testWidgets('calendar bottom tab opens trend and back keeps calendar route', (
+  testWidgets('trend tab opens trend and record tab keeps calendar state', (
     tester,
   ) async {
     await show(tester, (_) async => listing([]), fromList: true);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('스윙 추이'));
+    await tester.tap(find.text('추이'));
     await tester.pumpAndSettle();
     expect(find.text('나의 스윙 점수 변화'), findsOneWidget);
-    await tester.tap(find.byTooltip('스윙 기록으로'));
+    expect(find.byTooltip('스윙 기록으로'), findsNothing);
+    await tester.tap(find.text('기록'));
     await tester.pumpAndSettle();
     expect(find.byType(SwingListScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -207,6 +228,10 @@ void main() {
         150,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('trend-record-earlier')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('trend-record-earlier')));
       await tester.pumpAndSettle();
       expect(find.text('feedback:earlier'), findsOneWidget);

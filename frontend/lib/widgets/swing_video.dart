@@ -430,7 +430,7 @@ class _SwingVideoState extends State<SwingVideo>
         child: Center(
           child: SizedBox.square(
             dimension: 24,
-            child: CircularProgressIndicator(
+            child: CircularProgressIndicator.adaptive(
               strokeWidth: 2,
               semanticsLabel: '영상을 불러오는 중',
             ),

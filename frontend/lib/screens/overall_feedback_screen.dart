@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/analysis_api.dart';
+import '../api/original_video_api.dart';
 import '../api/auth_api.dart' show ApiException;
 import '../data/feedback_repository.dart';
 import '../data/feedback_overview_text.dart';
@@ -12,6 +14,7 @@ import '../widgets/body_part_art.dart';
 import '../widgets/swing_video.dart';
 import '../widgets/feedback_metrics.dart';
 import '../widgets/coaching_status_note.dart';
+import '../widgets/info_toggle.dart';
 
 /// 종합 피드백 화면.
 ///
@@ -24,6 +27,7 @@ class OverallFeedbackScreen extends StatefulWidget {
     this.firstTime = false,
     this.videoPath,
     this.repository,
+    this.videoApi,
   });
 
   /// 조회할 분석 id.
@@ -36,6 +40,9 @@ class OverallFeedbackScreen extends StatefulWidget {
   final String? videoPath;
 
   final FeedbackRepository? repository;
+
+  /// 원본 영상 삭제 API (테스트 주입용). 없으면 필요할 때 만든다.
+  final OriginalVideoApi? videoApi;
 
   @override
   State<OverallFeedbackScreen> createState() => _OverallFeedbackScreenState();
@@ -77,6 +84,72 @@ class _OverallFeedbackScreenState extends State<OverallFeedbackScreen> {
     super.dispose();
   }
 
+  bool _deleting = false;
+
+  Future<void> _openMoreMenu() async {
+    final action = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(
+            key: const Key('feedback-delete-video'),
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, 'delete-video'),
+            child: const Text('원본 영상 삭제'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+      ),
+    );
+    if (action == 'delete-video' && mounted) await _deleteOriginalVideo();
+  }
+
+  // 원본 영상만 지운다. 분석 점수·피드백·3D 기록은 서버에 그대로 남는다.
+  Future<void> _deleteOriginalVideo() async {
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('원본 영상 삭제'),
+        content: const Text(
+          '원본 영상을 삭제하시겠습니까? 삭제한 영상은 복구할 수 없지만 분석 점수와 3D 스윙 기록은 유지됩니다.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final api = widget.videoApi ?? OriginalVideoApi();
+    setState(() => _deleting = true);
+    try {
+      await api.delete(widget.analysisId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('원본 영상을 삭제했습니다. 분석 점수와 3D 기록은 유지됩니다.')),
+      );
+      _retry();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (widget.videoApi == null) api.dispose();
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   void _retry() {
     setState(() {
       _future = _repo.fetchFeedback(
@@ -89,34 +162,31 @@ class _OverallFeedbackScreenState extends State<OverallFeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: AppColors.groupedBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F7F7),
-        surfaceTintColor: const Color(0xFFF7F7F7),
+        backgroundColor: AppColors.groupedBackground,
+        surfaceTintColor: AppColors.groupedBackground,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: const Text('종합 피드백'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: _ShareButton(
-              onTap: () {
-                // TODO(next): 공유 기능 연결.
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('공유 기능은 준비 중이에요.')),
-                );
-              },
-            ),
+          // 미트볼(···) 메뉴: iOS 액션 시트로 기록 관련 작업을 고른다.
+          IconButton(
+            key: const Key('feedback-more-menu'),
+            tooltip: '더보기',
+            icon: const Icon(CupertinoIcons.ellipsis_circle, size: 24),
+            onPressed: _deleting ? null : _openMoreMenu,
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: FutureBuilder<OverallFeedback>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: CircularProgressIndicator.adaptive());
           }
           if (snapshot.hasError || !snapshot.hasData) {
             final error = snapshot.error;
@@ -204,63 +274,6 @@ class _FeedbackBody extends StatelessWidget {
                     feedback.comparisonNotice,
                     key: const Key('comparison-compatibility-notice'),
                     style: const TextStyle(fontSize: 12, color: AppColors.hint),
-                  ),
-                ],
-                if (feedback.scoreExplanation.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _Card(
-                    child: Material(
-                      color: Colors.transparent,
-                      child: ExpansionTile(
-                        key: const Key('score-evidence'),
-                        title: const Text('점수가 산출된 이유'),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (feedback.postureScore != null ||
-                                    feedback.speedScore != null) ...[
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: _SubScore(
-                                          label: '자세',
-                                          weight: feedback.confirmedComposite
-                                              ? '70%'
-                                              : '',
-                                          score: feedback.postureScore,
-                                          note: feedback.postureCapped
-                                              ? '상한 40점 적용 · 몸통 회전 부족'
-                                              : '프로 선수 자세와 얼마나 비슷한지',
-                                          capped: feedback.postureCapped,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: _SubScore(
-                                          label: '속도',
-                                          weight: feedback.confirmedComposite
-                                              ? '30%'
-                                              : '',
-                                          score: feedback.speedScore,
-                                          note: '임팩트 주변 최대 손 속도 · 프로 중앙값 80점',
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                Text(feedback.scoreExplanation),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
                 // [주석처리] 점수 영향도 카드 — UI에서 숨김(요청). 되살리려면 주석 해제 +
@@ -504,22 +517,47 @@ class _PlaceholderThumb extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 전체 스윙 점수 카드
 // ---------------------------------------------------------------------------
-class _ScoreCard extends StatelessWidget {
+class _ScoreCard extends StatefulWidget {
   const _ScoreCard({required this.feedback});
 
   final OverallFeedback feedback;
 
   @override
+  State<_ScoreCard> createState() => _ScoreCardState();
+}
+
+class _ScoreCardState extends State<_ScoreCard> {
+  bool _showExplanation = false;
+
+  @override
   Widget build(BuildContext context) {
+    final feedback = widget.feedback;
     final delta = feedback.totalDelta;
+    final hasSubScores =
+        feedback.postureScore != null || feedback.speedScore != null;
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '전체 스윙 점수',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          // 제목 + (?) : 누르면 점수 산출 방식(자세+손 속도) 설명을 펼친다.
+          Row(
+            children: [
+              const Text(
+                '전체 스윙 점수',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              if (feedback.scoreExplanation.isNotEmpty)
+                InfoToggle(
+                  key: const Key('score-evidence'),
+                  tooltip: '점수 산출 방식',
+                  open: _showExplanation,
+                  onTap: () =>
+                      setState(() => _showExplanation = !_showExplanation),
+                ),
+            ],
           ),
+          if (_showExplanation)
+            InfoText(feedback.scoreExplanation),
           const SizedBox(height: 10),
           Text(
             reliabilityLabel(feedback.reliability),
@@ -571,6 +609,34 @@ class _ScoreCard extends StatelessWidget {
               ],
             ),
           ),
+          if (hasSubScores) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _SubScore(
+                    label: '자세',
+                    weight: feedback.confirmedComposite ? '70%' : '',
+                    score: feedback.postureScore,
+                    note: feedback.postureCapped
+                        ? '상한 40점 적용 · 몸통 회전 부족'
+                        : '프로 선수 자세와 얼마나 비슷한지',
+                    capped: feedback.postureCapped,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SubScore(
+                    label: '속도',
+                    weight: feedback.confirmedComposite ? '30%' : '',
+                    score: feedback.speedScore,
+                    note: '임팩트 주변 최대 손 속도 · 프로 중앙값 80점',
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           // 요약 분홍 박스
           Container(
@@ -1034,7 +1100,14 @@ class _CoachCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.info_outline, size: 16, color: _accent),
+              // AI 코칭은 ✨, 규칙 기반 안내는 ⓘ.
+              Icon(
+                feedback.coaching != null
+                    ? Icons.auto_awesome
+                    : Icons.info_outline,
+                size: 16,
+                color: _accent,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -1318,35 +1391,6 @@ class _Card extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       child: child,
-    );
-  }
-}
-
-class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFE0E0E0)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.ios_share, size: 14, color: Colors.black87),
-            SizedBox(width: 4),
-            Text('공유하기', style: TextStyle(fontSize: 12, color: Colors.black87)),
-          ],
-        ),
-      ),
     );
   }
 }

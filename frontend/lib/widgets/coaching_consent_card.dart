@@ -150,7 +150,7 @@ class _CoachingConsentCardState extends State<CoachingConsentCard> {
   Widget build(BuildContext context) {
     final value = _consent;
     return Material(
-      color: AppColors.fieldFill,
+      color: Colors.white,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.all(16),

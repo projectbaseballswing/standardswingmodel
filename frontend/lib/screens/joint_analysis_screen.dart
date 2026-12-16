@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/body_part_art.dart';
 import '../widgets/coaching_pending_note.dart';
 import '../widgets/coaching_status_note.dart';
+import '../widgets/info_toggle.dart';
 import '../widgets/swing_video.dart';
 
 /// 관절별 분석(상세 피드백) 화면.
@@ -116,10 +117,10 @@ class _JointAnalysisScreenState extends State<JointAnalysisScreen> {
     final hasParts = _parts.isNotEmpty;
     final timeline = _timeline;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: AppColors.groupedBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F7F7),
-        surfaceTintColor: const Color(0xFFF7F7F7),
+        backgroundColor: AppColors.groupedBackground,
+        surfaceTintColor: AppColors.groupedBackground,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () => Navigator.of(context).maybePop(),
@@ -229,7 +230,7 @@ class _PinnedVideoDelegate extends SliverPersistentHeaderDelegate {
   ) {
     // 뒤로 지나가는 카드가 비치지 않도록 화면 배경색으로 덮는다.
     return Container(
-      color: const Color(0xFFF7F7F7),
+      color: AppColors.groupedBackground,
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
       child: child,
     );
@@ -419,7 +420,7 @@ class _PartRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
         decoration: BoxDecoration(
-          color: selected ? style.soft : const Color(0xFFF7F7F7),
+          color: selected ? style.soft : AppColors.groupedBackground,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected ? style.color : Colors.transparent,
@@ -742,17 +743,15 @@ class _ContributionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '점수 영향도',
+          // 설명은 ⓘ 를 눌렀을 때만 펼친다.
+          const InfoHeader(
+            title: '점수 영향도',
             style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '이 부위에서 신뢰도가 낮아 제외된 항목을 뺀 뒤, '
-            '표시 항목들의 기준 대비 차이를 비율로 보여줘요. '
-            '종합 화면의 부위별 비중과는 비교 범위가 달라요. '
-            '감점량이나 교정 우선순위를 뜻하지는 않아요.',
-            style: TextStyle(fontSize: 12, color: AppColors.hint, height: 1.4),
+            explanation:
+                '이 부위에서 신뢰도가 낮아 제외된 항목을 뺀 뒤, '
+                '표시 항목들의 기준 대비 차이를 비율로 보여줘요. '
+                '종합 화면의 부위별 비중과는 비교 범위가 달라요. '
+                '감점량이나 교정 우선순위를 뜻하지는 않아요.',
           ),
           const SizedBox(height: 13),
           for (final f in rows)
@@ -852,7 +851,7 @@ class _StatBox extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 7),
         decoration: BoxDecoration(
-          color: const Color(0xFFF7F7F7),
+          color: AppColors.groupedBackground,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
@@ -890,7 +889,7 @@ class _CurrentScoreOnly extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F7),
+        color: AppColors.groupedBackground,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -1295,7 +1294,14 @@ class _CoachCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF8A6BEA)),
+              // AI 코칭은 ✨, 규칙 기반 안내는 ⓘ.
+              Icon(
+                part.coachFeedback != null
+                    ? Icons.auto_awesome
+                    : Icons.info_outline,
+                size: 16,
+                color: const Color(0xFF8A6BEA),
+              ),
               const SizedBox(width: 6),
               Text(
                 part.coachFeedback != null
@@ -1357,7 +1363,10 @@ class _CoachCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '${part.pointsTitle}\n${part.pointsSource}',
+                        // GPT 코칭이면 출처 라벨('GPT 코칭 · 검토 완료')은 숨긴다.
+                        part.pointsSource.startsWith('GPT')
+                            ? part.pointsTitle
+                            : '${part.pointsTitle}\n${part.pointsSource}',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
