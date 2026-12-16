@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/analysis_api.dart';
@@ -15,6 +18,7 @@ import '../widgets/swing_video.dart';
 import '../widgets/feedback_metrics.dart';
 import '../widgets/coaching_status_note.dart';
 import '../widgets/info_toggle.dart';
+import '../features/swing_3d/user_swing_3d_screen.dart';
 
 /// 종합 피드백 화면.
 ///
@@ -250,22 +254,6 @@ class _FeedbackBody extends StatelessWidget {
                   videoPath: videoPath,
                   api: api,
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    key: const Key('open-swing-3d'),
-                    onPressed: () => context.push(
-                      '/analyses/${Uri.encodeComponent(analysisId)}/pose-3d',
-                    ),
-                    icon: const Icon(Icons.view_in_ar),
-                    label: const Text('3D 스윙 보기'),
-                  ),
-                ),
-                const Text(
-                  '이 영상에서 생성한 3D 추정 자세를 확인합니다.',
-                  style: TextStyle(fontSize: 12, color: AppColors.hint),
-                ),
                 const SizedBox(height: 16),
                 _ScoreCard(feedback: feedback),
                 if (feedback.comparisonNotice.isNotEmpty) ...[
@@ -409,7 +397,11 @@ class _FeedbackBody extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 상단: 날짜 아래 영상 2개
 // ---------------------------------------------------------------------------
-class _VideoRow extends StatelessWidget {
+/// 내 스윙 영상(왼쪽) + 3D 스윙(오른쪽) + 두 칸을 함께 움직이는 시간 바.
+///
+/// 바를 움직이면 영상이 그 시점으로 가고, 3D 는 같은 시각의 자세를 보여준다.
+/// 영상을 재생하면 3D 도 따라 움직인다. 3D 칸을 누르면 3D 상세 화면을 연다.
+class _VideoRow extends StatefulWidget {
   const _VideoRow({
     required this.analysisId,
     required this.api,
@@ -425,46 +417,212 @@ class _VideoRow extends StatelessWidget {
   final String videoStatus;
 
   @override
+  State<_VideoRow> createState() => _VideoRowState();
+}
+
+class _VideoRowState extends State<_VideoRow>
+    with SingleTickerProviderStateMixin {
+  final _sync = SwingVideoSync();
+
+  /// 영상·3D 가 함께 보는 시각(초).
+  final _time = ValueNotifier<double>(0);
+  late final Ticker _ticker;
+  double _clipDuration = 0;
+
+  // 웹 영상은 재생 위치를 띄엄띄엄(약 0.25초마다) 알려준다. 재생 중에는 마지막
+  // 보고 시각에서 흐른 시간만큼 앞으로 당겨 3D 가 부드럽게 움직이게 한다.
+  double _reportedSeconds = 0;
+  final _sinceReport = Stopwatch();
+  bool _playing = false;
+
+  bool get _hasVideo =>
+      widget.videoStatus != 'deleted' && widget.videoStatus != 'deleting';
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((_) => _extrapolate());
+    _sync.addListener(_videoMoved);
+  }
+
+  void _videoMoved() {
+    final seconds = _sync.position.inMicroseconds / 1e6;
+    final advanced = seconds - _reportedSeconds;
+    _playing =
+        advanced > 0 &&
+        advanced < 1.0 &&
+        _sinceReport.elapsedMilliseconds < 900;
+    _reportedSeconds = seconds;
+    _sinceReport
+      ..reset()
+      ..start();
+    _time.value = seconds;
+    if (_playing && !_ticker.isActive) _ticker.start();
+    if (!_playing && _ticker.isActive) _ticker.stop();
+    setState(() {}); // 바 길이(영상 길이)가 바뀔 수 있다.
+  }
+
+  void _extrapolate() {
+    if (!_playing) return;
+    final elapsed = _sinceReport.elapsedMicroseconds / 1e6;
+    if (elapsed > 0.6) {
+      // 한동안 보고가 없으면 멈춘 것으로 본다.
+      _playing = false;
+      _ticker.stop();
+      return;
+    }
+    final next = math.min(_reportedSeconds + elapsed, _maxSeconds);
+    if (next > _time.value) _time.value = next;
+  }
+
+  double get _maxSeconds {
+    final video = _sync.duration.inMicroseconds / 1e6;
+    if (_hasVideo && video > 0) return video;
+    return _clipDuration;
+  }
+
+  void _scrub(double seconds) {
+    _playing = false;
+    _ticker.stop();
+    _time.value = seconds;
+    if (_hasVideo) {
+      _sync.seekTo(Duration(microseconds: (seconds * 1e6).round()));
+    }
+  }
+
+  void _open3d() => context.push(
+    '/analyses/${Uri.encodeComponent(widget.analysisId)}/pose-3d',
+  );
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _sync.removeListener(_videoMoved);
+    _sync.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final max = _maxSeconds;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: _ThumbFrame(
-            label: '내 스윙 영상',
-            child: videoStatus == 'deleted' || videoStatus == 'deleting'
-                ? ColoredBox(
-                    color: const Color(0xFFE6E6E6),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(
-                          videoStatus == 'deleted'
-                              ? '원본 영상이 삭제되었습니다'
-                              : '원본 영상 삭제가 진행 중입니다.\n목록에서 삭제를 다시 요청해주세요.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _ThumbFrame(
+                label: '내 스윙 영상',
+                child: !_hasVideo
+                    ? ColoredBox(
+                        color: const Color(0xFFE6E6E6),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              widget.videoStatus == 'deleted'
+                                  ? '원본 영상이 삭제되었습니다'
+                                  : '원본 영상 삭제가 진행 중입니다.\n목록에서 삭제를 다시 요청해주세요.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
                         ),
+                      )
+                    : SwingVideo(
+                        key: ValueKey((widget.analysisId, widget.videoPath)),
+                        analysisId: widget.analysisId,
+                        videoPath: widget.videoPath,
+                        api: widget.api,
+                        preload: true,
+                        sync: _sync,
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: GestureDetector(
+                key: const Key('open-swing-3d'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _open3d,
+                child: _ThumbFrame(
+                  label: '3D 스윙 보기',
+                  trailing: const Icon(
+                    CupertinoIcons.arrow_up_left_arrow_down_right,
+                    size: 12,
+                    color: AppColors.subtitle,
+                  ),
+                  child: ColoredBox(
+                    color: const Color(0xFF1F2A3C),
+                    child: UserSwing3dPreview(
+                      analysisId: widget.analysisId,
+                      time: _time,
+                      onDuration: (d) {
+                        if (mounted && d != _clipDuration) {
+                          setState(() => _clipDuration = d);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (max > 0) ...[
+          const SizedBox(height: 6),
+          ValueListenableBuilder<double>(
+            valueListenable: _time,
+            builder: (context, t, _) => Row(
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    '${t.clamp(0, max).toStringAsFixed(2)}s',
+                    style: const TextStyle(fontSize: 11, color: AppColors.hint),
+                  ),
+                ),
+                // 눌러서 바로 이동 + 끌어서 탐색. 모양은 iOS 슬라이더(흰 손잡이).
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      activeTrackColor: AppColors.primary,
+                      inactiveTrackColor: AppColors.line,
+                      thumbColor: Colors.white,
+                      overlayColor: Colors.transparent,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 11,
+                        elevation: 3,
+                        pressedElevation: 4,
                       ),
                     ),
-                  )
-                : SwingVideo(
-                    key: ValueKey((analysisId, videoPath)),
-                    analysisId: analysisId,
-                    videoPath: videoPath,
-                    api: api,
-                    preload: true,
+                    child: Slider(
+                      key: const Key('media-sync-scrubber'),
+                      value: t.clamp(0, max).toDouble(),
+                      max: max,
+                      onChanged: _scrub,
+                    ),
                   ),
+                ),
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    '${max.toStringAsFixed(2)}s',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 11, color: AppColors.hint),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: _ThumbFrame(
-            label: '분석 결과',
-            // TODO(backend): 분석 결과(포즈 오버레이) 이미지를 서버가 주면 교체.
-            child: _PlaceholderThumb(icon: Icons.accessibility_new),
+          const Text(
+            '바를 움직이면 영상과 3D 자세가 같은 시점으로 함께 이동해요.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.hint),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -472,10 +630,11 @@ class _VideoRow extends StatelessWidget {
 
 /// 5:7(가로:세로) 비율 썸네일 틀 + 아래 라벨.
 class _ThumbFrame extends StatelessWidget {
-  const _ThumbFrame({required this.label, required this.child});
+  const _ThumbFrame({required this.label, required this.child, this.trailing});
 
   final String label;
   final Widget child;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -489,27 +648,17 @@ class _ThumbFrame extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: AppColors.subtitle),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: AppColors.subtitle),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+          ],
         ),
       ],
-    );
-  }
-}
-
-/// 영상/이미지가 없을 때 보여주는 회색 자리표시자.
-class _PlaceholderThumb extends StatelessWidget {
-  const _PlaceholderThumb({required this.icon});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFFE6E6E6),
-      alignment: Alignment.center,
-      child: Icon(icon, size: 40, color: Colors.grey.shade400),
     );
   }
 }
@@ -1116,9 +1265,7 @@ class _CoachCard extends StatelessWidget {
           if (strength != null)
             _CoachStep(
               icon: Icons.check_circle_outline,
-              label: feedback.coaching == null
-                  ? '잘한 점 · 기준과 가까운 구간'
-                  : '주요 강점',
+              label: feedback.coaching == null ? '잘한 점 · 기준과 가까운 구간' : '주요 강점',
               text: strength.observation,
             ),
           if (feedback.coaching != null) ...[
