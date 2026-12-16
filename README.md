@@ -10,6 +10,8 @@
 Flutter 앱(영상 촬영·결과 화면), FastAPI 서버(업로드·작업 큐·저장), Python 분석 모듈
 (타자 검출 → 포즈 추정 → LSTM 이벤트 검출 → 기준 모델 비교 → 점수·코칭)이 한 레포에 들어 있습니다.
 
+**졸업 책자**: [SWINGLAB 프로젝트 책자 보기](https://projectbaseballswing.github.io/booklet/)
+
 ## 목차
 
 1. [무엇을 하나요](#무엇을-하나요)
